@@ -233,7 +233,7 @@ void idle_scheduling() {
   Ui ui;
   ui.set_viewport(420, 200);
   auto& chart = ui.add<Chart>(options());
-  ui.update(t0);
+  ui.update(ReadingClock::now());
   CHECK(ui.next_wakeup() == TimePoint::max()); // Nothing to scroll.
   chart.append_sample(ReadingClock::now(), 1);
   const auto now = ReadingClock::now();

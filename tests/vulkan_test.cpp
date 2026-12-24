@@ -6,6 +6,7 @@
 #include "uwd/software_renderer.hpp"
 #include "uwd/vulkan_renderer.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -307,16 +308,37 @@ std::vector<std::uint8_t> software(const uwd::DrawList& list) {
   return pixels;
 }
 
-// The largest difference of a channel, and the share of channels that differ by more than 2.
-std::pair<int, double> difference(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
-  int largest = 0;
-  std::size_t differing = 0;
-  for (std::size_t i = 0; i < a.size(); ++i) {
-    const int gap = std::abs(a[i] - b[i]);
-    largest = std::max(largest, gap);
-    differing += gap > 2;
+struct Difference {
+  int shapes = 0, text = 0; // The largest difference of a channel outside and inside glyph quads.
+  int excess = 0;           // Channels beyond what the arithmetic of a conformant GPU explains.
+};
+
+// Shapes are computed in floating point. Glyphs come from an 8-bit distance
+// field that a GPU may filter in fixed point, two levels off, and drawing the
+// edge multiplies that by the number of pixels the field's range covers.
+Difference compare_pixels(const uwd::DrawList& list, const std::vector<std::uint8_t>& gpu) {
+  constexpr float shape_limit = 4, field_error = 2;
+  std::vector<float> limits(width * height, shape_limit);
+  for (const auto& shape : list.primitives()) {
+    if (shape.kind != uwd::Primitive::glyph) continue;
+    const float range = 2 * uwd::default_font().spread * (shape.a[2] - shape.a[0]) / (shape.b[2] - shape.b[0]);
+    const auto pixel = [](float value, int end) { return std::clamp(static_cast<int>(std::floor(value)), 0, end); };
+    for (int y = pixel(shape.a[1], height); y < pixel(shape.a[3] + 1, height); ++y)
+      for (int x = pixel(shape.a[0], width); x < pixel(shape.a[2] + 1, width); ++x) {
+        auto& limit = limits[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)];
+        limit = std::max(limit, shape_limit + field_error * range);
+      }
   }
-  return {largest, static_cast<double>(differing) / static_cast<double>(a.size())};
+  const auto expected = software(list);
+  Difference result;
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    const int gap = std::abs(gpu[i] - expected[i]);
+    const float limit = limits[i / 4];
+    auto& largest = limit > shape_limit ? result.text : result.shapes;
+    largest = std::max(largest, gap);
+    result.excess += static_cast<float>(gap) > limit;
+  }
+  return result;
 }
 
 void compare(const Gpu& gpu) {
@@ -333,9 +355,9 @@ void compare(const Gpu& gpu) {
     for (std::size_t page = 0; page < 5; ++page) {
       demo.pages().set_page(page, false);
       ui.update(now += Demo::interval);
-      const auto [largest, share] = difference(host.render(renderer, frame, ui.draw_list(), {}), software(ui.draw_list()));
-      std::printf("theme %d page %zu: largest difference %d, %.4f%% of channels\n", theme, page, largest, share * 100);
-      CHECK(largest <= 12 && share < 0.002);
+      const auto found = compare_pixels(ui.draw_list(), host.render(renderer, frame, ui.draw_list(), {}));
+      std::printf("theme %d page %zu: largest difference %d in shapes, %d in text\n", theme, page, found.shapes, found.text);
+      CHECK(found.excess == 0);
       frame ^= 1;
     }
     demo.next_theme();
