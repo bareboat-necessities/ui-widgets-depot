@@ -1,0 +1,10 @@
+# An application that uses the installed package, or the source tree with -DUWD_SOURCE=path.
+cmake_minimum_required(VERSION 3.22)
+project(uwd_consumer LANGUAGES CXX)
+if(UWD_SOURCE)
+  add_subdirectory("${UWD_SOURCE}" uwd)
+else()
+  find_package(uwd 0.1 REQUIRED CONFIG)
+endif()
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE uwd::vulkan uwd::sdl2)
