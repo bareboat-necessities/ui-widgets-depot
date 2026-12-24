@@ -892,8 +892,10 @@ void TimeSeriesChart::schedule(Frame& frame, const Plot& plot, const Forecast* f
       boundary(forecast->expires);
       boundary(forecast->samples.back().time);
       if (!visible) {
-        std::ranges::any_of(forecast->samples, enters, &Sample::time);
-        std::ranges::any_of(forecast->events, enters, [](const ForecastEvent& event) { return ticks(event.valid_at); });
+        for (const auto& sample : forecast->samples)
+          if (enters(sample.time)) break;
+        for (const auto& event : forecast->events)
+          if (enters(ticks(event.valid_at))) break;
       }
     }
   }

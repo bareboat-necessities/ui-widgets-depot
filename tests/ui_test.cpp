@@ -11,6 +11,7 @@
 #include <functional>
 #include <new>
 #include <string>
+#include <utility>
 
 namespace {
 std::atomic<std::size_t> allocations{0};

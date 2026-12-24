@@ -4,9 +4,12 @@
 #include "uwd/software_renderer.hpp"
 #include "uwd/uwd.hpp"
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <string_view>
 
 using namespace uwd;
 using namespace std::chrono_literals;
@@ -166,7 +169,7 @@ std::size_t glyphs(Widget& widget) {
   ui.set_viewport(250, 250);
   ui.update(ReadingClock::now());
   const auto count = std::ranges::count(ui.draw_list().primitives(), Primitive::glyph, &Primitive::kind);
-  ui.remove(widget).release(); // The caller owns it.
+  static_cast<void>(ui.remove(widget).release()); // The caller owns it.
   return static_cast<std::size_t>(count);
 }
 

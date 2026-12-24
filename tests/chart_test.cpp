@@ -3,7 +3,10 @@
 #include "test.hpp"
 #include "uwd/uwd.hpp"
 
+#include <algorithm>
 #include <random>
+#include <tuple>
+#include <utility>
 
 using namespace uwd;
 using namespace std::chrono_literals;
