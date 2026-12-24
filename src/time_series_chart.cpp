@@ -148,6 +148,19 @@ void TimeSeriesChart::unwrap_from(std::size_t index) {
   for (auto i = std::max<std::size_t>(index, 1); i < samples_.size(); ++i) unwrap(samples_[i], &samples_[i - 1]);
 }
 
+// Forecasts continue from the history before them, which a correction may turn.
+void TimeSeriesChart::unwrap_forecasts(Ticks changed) {
+  if (options_.scale != Scale::continuous_degrees) return;
+  for (auto& issue : forecasts_) {
+    const Sample* previous = changed <= issue.generated ? sample_before(issue.generated) : nullptr;
+    if (!previous) continue;
+    for (auto& sample : issue.samples) {
+      unwrap(sample, previous);
+      previous = &sample;
+    }
+  }
+}
+
 bool TimeSeriesChart::append_sample(TimePoint time, std::optional<double> value) {
   return append(Domain::monotonic, ticks(time), Reading<double>::measured(value));
 }
@@ -166,10 +179,13 @@ bool TimeSeriesChart::append(Domain domain, Ticks time, Reading<double> reading)
     received_ = reading.timestamp;
   }
   const auto at = samples_.partition(count, [&](const Sample& sample) { return sample.time < time; });
-  const auto sample = make_sample(time, reading.value, at > 0 ? &samples_[at - 1] : nullptr, reading.quality);
-  if (at < count && samples_[at].time == time) samples_[at] = sample;
+  const bool replaces = at < count && samples_[at].time == time;
+  // The oldest sample keeps the turns it had before its predecessors were dropped.
+  const auto sample = make_sample(time, reading.value, at > 0 ? &samples_[at - 1] : replaces ? &samples_[0] : nullptr, reading.quality);
+  if (replaces) samples_[at] = sample;
   else samples_.insert(at, sample, capacity_ + 1);
   unwrap_from(at + 1);
+  unwrap_forecasts(time);
   domain_ = domain;
   trim();
   data_changed();
@@ -205,8 +221,10 @@ bool TimeSeriesChart::append_observations(std::span<const Observation> observati
   }
   while (old < samples_.size()) merged.push_back(samples_[old++]);
   // Keep the turns of a continuous angle, then drop what retention excludes.
+  if (!samples_.empty() && merged.front().time == samples_.front().time) unwrap(merged.front(), &samples_.front());
   samples_.assign(std::move(merged));
   unwrap_from(1);
+  unwrap_forecasts(incoming.front().time);
   trim();
   std::vector<Sample> kept(samples_.size());
   for (std::size_t i = 0; i < kept.size(); ++i) kept[i] = samples_[i];
@@ -552,7 +570,9 @@ Ticks TimeSeriesChart::clamp_view_start(Ticks first, Ticks now) const {
 
 void TimeSeriesChart::touch_view() {
   return_at_.reset();
-  if (return_delay_ > Seconds::zero()) return_at_ = after(ReadingClock::now(), return_delay_.count());
+  // Delays beyond a few decades would overflow the clock.
+  if (return_delay_ > Seconds::zero())
+    return_at_ = ReadingClock::now() + std::chrono::duration_cast<Duration>(std::min(return_delay_, Seconds(1e9)));
   invalidate();
 }
 
@@ -673,6 +693,14 @@ bool TimeSeriesChart::on_gesture(const Gesture& gesture) {
 }
 
 // Drawing
+
+// When a sample arrived, for its staleness. Only the newest one's reception
+// is stored. An older one is on display after the clock was set back, and
+// arrived about as much earlier as it was measured earlier.
+TimePoint TimeSeriesChart::received(const Sample& sample) const {
+  const auto lag = std::chrono::duration_cast<Duration>(Seconds(std::min(elapsed(samples_.back().time, sample.time), 1e9)));
+  return received_ < TimePoint::min() + lag ? TimePoint::min() : received_ - lag;
+}
 
 Text TimeSeriesChart::time_label(Ticks now, double offset, bool precise) const {
   if (domain_ == Domain::absolute && (future_window_ > Seconds::zero() || precise))
@@ -843,28 +871,42 @@ void TimeSeriesChart::draw_events(Frame& frame, const Plot& plot, const Forecast
   }
 }
 
-void TimeSeriesChart::schedule(Frame& frame, const Plot& plot, const Forecast* forecast, bool moving) const {
-  const bool following = following_clock();
+void TimeSeriesChart::schedule(Frame& frame, const Plot& plot, const Forecast* forecast, bool visible) const {
   if (return_at_ && ReadingClock::now() < *return_at_) frame.wake_at(*return_at_);
   if (clock_mode_ == ClockMode::manual || (clock_mode_ == ClockMode::replay && !replay_running_)) return;
   const double rate = replay_running_ ? replay_rate_ : 1;
+  const bool with_future = future_window_ > Seconds::zero(), following = following_clock();
   const auto wake_after = [&](double seconds) { frame.wake_at(after(frame.now, seconds / rate)); };
   const auto boundary = [&](Ticks time) {
     if (time > plot.now && time != latest_tick) wake_after(elapsed(time, plot.now) + 1e-6);
   };
-  if (future_window_ > Seconds::zero()) {
+  // Something comes into a view that moves with the clock.
+  const auto enters = [&](Ticks time) {
+    const double wait = elapsed(time, plot.now) - plot.view.last;
+    if (following && wait > 0) wake_after(wait + 1e-6);
+    return wait > 0;
+  };
+  if (with_future) {
     for (const auto& issue : forecasts_) boundary(issue.available);
     if (active(forecast, plot.now)) {
       boundary(forecast->expires);
       boundary(forecast->samples.back().time);
+      if (!visible) {
+        std::ranges::any_of(forecast->samples, enters, &Sample::time);
+        std::ranges::any_of(forecast->events, enters, [](const ForecastEvent& event) { return ticks(event.valid_at); });
+      }
     }
   }
-  if (following && !samples_.empty()) boundary(samples_.back().time);
-  if (moving && following) {
-    // One design unit of travel at a time, and at most 25 frames a second.
-    const double pixel = plot.view.span() / static_cast<double>((plot.right - left) * std::max(1.0f, frame.paint.transform().scale));
-    wake_after(std::max(0.04 * rate, pixel));
-  }
+  // Observations may be ahead of this computer's clock.
+  const auto measured = samples_.partition(samples_.size(), [&](const Sample& sample) { return sample.time <= plot.now; });
+  if (measured < samples_.size()) boundary(samples_[measured].time);
+  if (!visible) return;
+  // One design unit of travel at a time, and at most 25 frames a second.
+  const double pixel = plot.view.span() / static_cast<double>((plot.right - left) * std::max(1.0f, frame.paint.transform().scale));
+  if (following || (with_future && plot.view.first <= 0 && plot.view.last >= 0)) wake_after(std::max(0.04 * rate, pixel));
+  else if (with_future && plot.view.first > 0) wake_after(plot.view.first); // The present comes into view.
+  // Times relative to the present change even while the view stays.
+  if (!following && (domain_ != Domain::absolute || !with_future)) wake_after(std::max(0.1 * rate, pixel));
 }
 
 void TimeSeriesChart::draw_content(Frame& frame) {
@@ -876,15 +918,14 @@ void TimeSeriesChart::draw_content(Frame& frame) {
   const auto* forecast = forecast_at(now);
   const bool forecasting = active(forecast, now) && future_window_ > Seconds::zero() && view.last > 0;
 
-  const auto end = samples_.partition(samples_.size(), [&](const Sample& sample) {
-    return elapsed(sample.time, now) <= std::min(0.0, view.last);
-  });
+  const auto measured = samples_.partition(samples_.size(), [&](const Sample& sample) { return sample.time <= now; });
+  const auto end = samples_.partition(measured, [&](const Sample& sample) { return elapsed(sample.time, now) <= view.last; });
   const auto begin = samples_.partition(end, [&](const Sample& sample) { return elapsed(sample.time, now) < view.first; });
   const auto* latest = begin < end ? &samples_[end - 1] : nullptr;
   const auto value = latest ? plotted(*latest) : std::nullopt;
   auto status = latest ? latest->quality : DataQuality::unavailable;
   if (value && clock_mode_ == ClockMode::live && following_clock())
-    status = frame.quality(Reading<double>{value, received_, status});
+    status = frame.quality(Reading<double>{value, received(*latest), status});
   Text readout(value ? "" : quality_text(status));
   if (value) readout.add_number(*value, options_.decimals).add(options_.unit).add(status_suffix(status));
   if (value && fixed_range_ && (*value < fixed_range_->first || *value > fixed_range_->second)) readout.add(" LIMIT");
@@ -893,7 +934,7 @@ void TimeSeriesChart::draw_content(Frame& frame) {
   const bool centred = options_.scale == Scale::symmetric_zero;
   const float right = canvas().x - right_margin, bottom = canvas().y - bottom_margin;
   Plot plot{now, view, 0, 0, options_.increasing_downward, right, bottom};
-  bool any = false, history = false;
+  bool any = false;
   const auto include = [&](std::optional<double> point) {
     if (!point) return false;
     if (!any && !centred) plot.low = plot.high = *point;
@@ -901,9 +942,20 @@ void TimeSeriesChart::draw_content(Frame& frame) {
     plot.high = std::max(plot.high, *point);
     return any = true;
   };
-  for (auto i = begin; i < end; ++i) history |= include(plotted(samples_[i]));
+  // Cuts the segment before a sample that crosses an edge of the view.
+  using Cut = std::optional<std::pair<double, double>>;
+  const auto cut = [&](const auto& points, std::size_t count, std::size_t next, double offset) -> Cut {
+    if (next == 0 || next >= count) return std::nullopt;
+    const double from = elapsed(points[next - 1].time, now), to = elapsed(points[next].time, now);
+    if (offset <= from || offset >= to) return std::nullopt;
+    const auto at = interpolate(points[next - 1], points[next], (offset - from) / (to - from));
+    include(at);
+    return at ? Cut(std::pair(offset, *at)) : std::nullopt;
+  };
+  const auto arrival = cut(samples_, measured, begin, view.first), departure = cut(samples_, measured, end, view.last);
+  for (auto i = begin; i < end; ++i) include(plotted(samples_[i]));
   std::size_t first = 0, last = 0;
-  std::optional<std::pair<double, double>> entry, exit;
+  Cut entry, exit;
   if (forecasting) {
     const auto& points = forecast->samples;
     const double leading = std::max(0.0, view.first);
@@ -913,17 +965,8 @@ void TimeSeriesChart::draw_content(Frame& frame) {
     last = static_cast<std::size_t>(std::ranges::partition_point(points, [&](const Sample& sample) {
       return elapsed(sample.time, now) <= view.last;
     }) - points.begin());
-    // Cut the segments that cross the present and the end of the view.
-    const auto cut = [&](std::size_t next, double offset) -> std::optional<std::pair<double, double>> {
-      if (next == 0 || next >= points.size()) return std::nullopt;
-      const double from = elapsed(points[next - 1].time, now), to = elapsed(points[next].time, now);
-      if (offset <= from || offset >= to) return std::nullopt;
-      const auto at = interpolate(points[next - 1], points[next], (offset - from) / (to - from));
-      include(at);
-      return at ? std::optional(std::pair(offset, *at)) : std::nullopt;
-    };
-    entry = cut(first, leading);
-    exit = cut(last, view.last);
+    entry = cut(points, points.size(), first, leading);
+    exit = cut(points, points.size(), last, view.last);
     for (auto i = first; i < last; ++i) include(plotted(points[i]));
     if (!any)
       for (const auto& event : forecast->events)
@@ -958,8 +1001,8 @@ void TimeSeriesChart::draw_content(Frame& frame) {
     return;
   }
 
-  draw_trace(frame, plot, samples_, begin, end, accent, false, {}, {});
-  if (value && has_indicator(status) && history) p.disc({plot.x(elapsed(latest->time, now)), plot.y(*value)}, 3, accent);
+  draw_trace(frame, plot, samples_, begin, end, accent, false, arrival, departure);
+  if (value && has_indicator(status)) p.disc({plot.x(elapsed(latest->time, now)), plot.y(*value)}, 3, accent);
   if (forecasting) {
     draw_trace(frame, plot, forecast->samples, first, last, s.forecast, true, entry, exit);
     draw_events(frame, plot, *forecast);
@@ -974,7 +1017,9 @@ void TimeSeriesChart::draw_content(Frame& frame) {
       readout = Text(source).add(" · ").add(domain_ == Domain::absolute ? time_label(time, 0, true)
           : time_label(now, elapsed(time, now), false));
       readout.add(" · ").add_number(item->value, options_.decimals).add(options_.unit);
-      p.disc({plot.x(elapsed(time, now)), plot.y(item->value)}, 3.5f, item->predicted ? s.forecast : accent, s.text, 1);
+      const double at = elapsed(time, now);
+      if (at >= view.first && at <= view.last) // The nearest sample may lie outside.
+        p.disc({plot.x(at), plot.y(item->value)}, 3.5f, item->predicted ? s.forecast : accent, s.text, 1);
       p.box({left + 4, top + 3, right - left - 8, 18}, 4, s.panel.with_opacity(0.94f));
       p.text(readout, {(left + right) / 2, top + 12}, 10, s.text, Align::center, true, right - left - 14);
     }

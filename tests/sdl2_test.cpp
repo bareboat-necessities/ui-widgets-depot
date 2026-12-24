@@ -53,6 +53,15 @@ int main() {
   CHECK(mouse(SDL_MOUSEBUTTONDOWN, 600, 100) && mouse(SDL_MOUSEBUTTONUP, 600, 100) && taps == 1);
   CHECK(mouse(SDL_MOUSEBUTTONDOWN, 600, 100, 0, SDL_BUTTON_RIGHT) && !mouse(SDL_MOUSEBUTTONDOWN, 100, 100, 0, SDL_BUTTON_RIGHT));
 
+  // The release of any button goes where the press went.
+  CHECK(!mouse(SDL_MOUSEBUTTONDOWN, 100, 100, 0, SDL_BUTTON_RIGHT) && !mouse(SDL_MOUSEBUTTONUP, 600, 100, 0, SDL_BUTTON_RIGHT));
+  CHECK(mouse(SDL_MOUSEBUTTONDOWN, 600, 100, 0, SDL_BUTTON_RIGHT));
+  SDL_Event motion{};
+  motion.type = SDL_MOUSEMOTION;
+  motion.motion.state = SDL_BUTTON_RMASK;
+  motion.motion.x = motion.motion.y = 100;
+  CHECK(input.handle(motion) && mouse(SDL_MOUSEBUTTONUP, 100, 100, 0, SDL_BUTTON_RIGHT) && !input.handle(motion));
+
   // SDL sends a mouse event for each touch as well. Only the touch counts.
   const float x = 0.625f, y = 0.5f; // 500, 200 in the window.
   CHECK(mouse(SDL_MOUSEBUTTONDOWN, 500, 200, SDL_TOUCH_MOUSEID) && finger(SDL_FINGERDOWN, x, y));

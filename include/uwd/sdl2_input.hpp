@@ -30,6 +30,7 @@ private:
   Ui& ui_;
   Rect area_;
   bool touch_mouse_on_widgets_ = false;
+  std::uint32_t buttons_on_widgets_ = 0; // Pressed there, apart from the left one.
 };
 
 // The timeout for SDL_WaitEventTimeout(), or -1 to wait for an event.

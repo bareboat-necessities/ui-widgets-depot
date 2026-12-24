@@ -13,10 +13,7 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYP
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-if(UWD_SANITIZE)
-  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
-  add_link_options(-fsanitize=address,undefined)
-endif()
+include(GNUInstallDirs)
 
 function(uwd_configure target)
   target_compile_features(${target} PUBLIC cxx_std_20)
@@ -28,6 +25,10 @@ function(uwd_configure target)
   else()
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion $<$<BOOL:${UWD_WERROR}>:-Werror>)
   endif()
+  if(UWD_SANITIZE)
+    target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    target_link_options(${target} PUBLIC -fsanitize=address,undefined) # Applications need the runtime too.
+  endif()
 endfunction()
 
 # uwd::core, uwd::vulkan and uwd::sdl2.
@@ -38,7 +39,7 @@ function(uwd_library name)
   set_target_properties(uwd_${name} PROPERTIES EXPORT_NAME ${name})
   target_include_directories(uwd_${name} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>)
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 endfunction()
 
 uwd_library(core
@@ -96,7 +97,6 @@ if(UWD_BUILD_TESTS)
 endif()
 
 if(UWD_INSTALL)
-  include(GNUInstallDirs)
   include(CMakePackageConfigHelpers)
   set(uwd_config_dir "${CMAKE_INSTALL_LIBDIR}/cmake/uwd")
   install(TARGETS ${uwd_libraries} EXPORT uwdTargets)

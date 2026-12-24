@@ -322,14 +322,7 @@ void VulkanRenderer::upload_font(VkCommandBuffer commands) const {
                        0, nullptr, 0, nullptr, 1, &barrier);
 }
 
-void VulkanRenderer::prepare(VkCommandBuffer commands, std::uint32_t frame, const DrawList& list) {
-  if (!font_frame_) {
-    upload_font(commands);
-    font_frame_ = frame;
-  } else if (font_staging_.handle && *font_frame_ == frame) {
-    destroy(font_staging_);
-  }
-  auto& slot = frames_.at(frame);
+void VulkanRenderer::store(Frame& slot, const DrawList& list) const {
   if (slot.revision == list.revision() || list.primitives().empty()) return;
   const auto size = static_cast<VkDeviceSize>(list.primitives().size() * sizeof(Primitive));
   if (size > slot.instances.size) {
@@ -339,6 +332,16 @@ void VulkanRenderer::prepare(VkCommandBuffer commands, std::uint32_t frame, cons
   }
   std::memcpy(slot.instances.mapped, list.primitives().data(), static_cast<std::size_t>(size));
   slot.revision = list.revision();
+}
+
+void VulkanRenderer::prepare(VkCommandBuffer commands, std::uint32_t frame, const DrawList& list) {
+  store(frames_.at(frame), list); // First, because it may throw, and the application then drops these commands.
+  if (!font_frame_) {
+    upload_font(commands);
+    font_frame_ = frame;
+  } else if (font_staging_.handle && *font_frame_ == frame) {
+    destroy(font_staging_);
+  }
 }
 
 void VulkanRenderer::draw(VkCommandBuffer commands, std::uint32_t frame, const DrawList& list, VkOffset2D position) const {

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 namespace uwd {
 
@@ -37,7 +38,7 @@ public:
   bool pointer_down(std::int64_t id, Point position, TimePoint time);
   bool pointer_move(std::int64_t id, Point position, TimePoint time);
   bool pointer_up(std::int64_t id, Point position, TimePoint time);
-  void pointer_cancel();
+  void pointer_cancel(); // Forgets every pointer, such as when the window loses the focus.
   bool hover(Point position); // A mouse without a pressed button.
   void hover_end();
   bool wheel(Point position, Point steps);
@@ -57,9 +58,12 @@ private:
   void arrange() override;
   void detached(Widget& widget) override;
   Contact* contact(std::int64_t id);
-  static Widget* dispatch(Widget* target, const Gesture& gesture);
+  // Offers a gesture to a widget and its ancestors, and returns whether one
+  // used it. The user is null if it removed itself.
+  bool dispatch(Widget* target, const Gesture& gesture, Widget** user = nullptr);
   void end_drag();
   bool ignore(std::int64_t id);
+  bool forget(std::int64_t id);
 
   DrawList list_;
   std::shared_ptr<const Theme> root_theme_ = std::make_shared<Theme>();
@@ -67,12 +71,14 @@ private:
   bool background_ = true;
 
   std::array<std::optional<Contact>, 2> contacts_;
-  std::array<std::optional<std::int64_t>, 8> ignored_; // Extra fingers that landed on widgets.
+  std::array<std::optional<std::int64_t>, 8> ignored_; // Other pointers that belong to the widgets.
   Phase phase_ = Phase::idle;
   Widget* target_ = nullptr;
   Widget* owner_ = nullptr; // Accepted the drag or pinch.
   Widget* focus_ = nullptr;
   Widget* hovered_ = nullptr;
+  Widget* tapped_on_ = nullptr; // The first half of a double tap.
+  std::vector<Widget*> dispatching_; // Null once a callback has removed the widget.
   TimePoint pressed_at_{}, moved_at_{}, tapped_at_ = TimePoint::min();
   Point tapped_{}, velocity_{};
   float spread_ = 0;

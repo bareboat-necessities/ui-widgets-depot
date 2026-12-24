@@ -39,8 +39,10 @@ Demo::Demo(Ui& ui, TimePoint now, WallTime wall)
 }
 
 void Demo::next_theme() {
-  theme_ = (theme_ + 1) % 3;
-  ui_.set_theme(theme_ == 0 ? Theme::dusk() : theme_ == 1 ? Theme::day() : Theme::night());
+  // From the current one, which the application may have chosen.
+  const auto background = ui_.theme().background;
+  ui_.set_theme(background == Theme::dusk().background ? Theme::day()
+                : background == Theme::day().background ? Theme::night() : Theme::dusk());
 }
 
 void Demo::add_wind(Grid& page) {
@@ -157,7 +159,7 @@ void Demo::update(TimePoint now) {
   heel_->set_angle_deg(14 + 4 * std::sin(t * 0.85));
   power_->set_feeds({.shore_w = 0, .solar_w = 412 + 20 * std::sin(t * 0.1), .ac_load_w = 260, .dc_load_w = 145,
                      .battery_percent = 78, .battery_w = 18, .inverter_w = 280});
-  clock_->set_time(std::chrono::hours(10) + std::chrono::minutes(9) + std::chrono::seconds(static_cast<long long>(t) % 86400),
+  clock_->set_time((std::chrono::hours(10) + std::chrono::minutes(9) + std::chrono::seconds(static_cast<long long>(t))) % std::chrono::hours(24),
                    "24 JUN 2026");
 
   horizon_->set_attitude({9 * std::sin(0.85 * t + 0.9), 5.2 * std::cos(1.25 * t), heave_at(t)});

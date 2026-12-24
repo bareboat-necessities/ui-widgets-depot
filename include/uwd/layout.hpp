@@ -47,7 +47,6 @@ public:
 protected:
   void draw(Frame& frame) override;
   void arrange() override;
-  Widget* hit(Point position) override;
   bool on_gesture(const Gesture& gesture) override;
 
 private:

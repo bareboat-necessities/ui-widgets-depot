@@ -229,6 +229,7 @@ private:
   Sample make_sample(Ticks time, std::optional<double> value, const Sample* previous, DataQuality quality) const;
   void unwrap(Sample& sample, const Sample* previous) const;
   void unwrap_from(std::size_t index);
+  void unwrap_forecasts(Ticks changed);
   std::optional<double> plotted(const Sample& sample) const;
   std::optional<double> interpolate(const Sample& a, const Sample& b, double fraction) const;
   bool accepts(Domain domain) const { return domain_ == Domain::unset || domain_ == domain; }
@@ -262,7 +263,8 @@ private:
                   Color color, bool dashed, std::optional<std::pair<double, double>> entry,
                   std::optional<std::pair<double, double>> exit) const;
   void draw_events(Frame& frame, const Plot& plot, const Forecast& forecast) const;
-  void schedule(Frame& frame, const Plot& plot, const Forecast* forecast, bool moving) const;
+  void schedule(Frame& frame, const Plot& plot, const Forecast* forecast, bool visible) const;
+  TimePoint received(const Sample& sample) const;
   Text time_label(Ticks now, double offset, bool precise) const;
 
   Options options_;

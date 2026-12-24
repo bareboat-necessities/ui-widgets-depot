@@ -244,6 +244,154 @@ void idle_scheduling() {
   CHECK(ui.next_wakeup() > later + 60s); // A day moves by a pixel every few minutes.
 }
 
+// Corrections neither turn a continuous angle round nor detach its forecast.
+void corrected_angles() {
+  for (const bool batch : {false, true}) {
+    Chart chart(options(Chart::Scale::continuous_degrees));
+    chart.set_window(1s);
+    chart.set_clock_mode(Chart::ClockMode::manual);
+    const auto add = [&](Wall time, double value) {
+      const Chart::Observation item{time, Reading<double>::measured(value)};
+      CHECK(batch ? chart.append_observations({&item, 1}) : chart.append_observation(time, value));
+    };
+    add(w0, 170);
+    add(w0 + 1s, -170);
+    add(w0 + 2s, -150);
+    chart.advance_display_time(w0 + 2s);
+    CHECK(value_at(chart, w0 + 1s) == 190.0 && value_at(chart, w0 + 2s) == 210.0);
+    add(w0 + 1s, -170); // The first sample left in the window.
+    CHECK(value_at(chart, w0 + 1s) == 190.0 && value_at(chart, w0 + 2s) == 210.0);
+    add(w0 + 1s, 175);
+    CHECK(value_at(chart, w0 + 1s) == 175.0 && value_at(chart, w0 + 2s) == 210.0);
+
+    Chart forecast(options(Chart::Scale::continuous_degrees));
+    forecast.set_clock_mode(Chart::ClockMode::manual);
+    const auto update = [&](Wall time, double value) {
+      const Chart::Observation item{time, Reading<double>::measured(value)};
+      CHECK(batch ? forecast.append_observations({&item, 1}) : forecast.append_observation(time, value));
+    };
+    update(w0, 0);
+    update(w0 + 1s, 170);
+    CHECK(forecast.set_predictions({w0 + 1s, w0 + 1h}, {{w0 + 2s, -170}, {w0 + 3s, -165}}));
+    forecast.advance_display_time(w0 + 1s);
+    CHECK(value_at(forecast, w0 + 2s) == 190.0);
+    update(w0 + 1s, -160);
+    CHECK(value_at(forecast, w0 + 2s) == -170.0 && value_at(forecast, w0 + 3s) == -165.0);
+  }
+}
+
+std::size_t traces(const Ui& ui, Color color) {
+  return static_cast<std::size_t>(std::ranges::count_if(ui.draw_list().primitives(), [&](const Primitive& shape) {
+    return shape.kind == Primitive::line && shape.fill == color;
+  }));
+}
+
+// A view between two samples shows the line that joins them.
+void view_between_samples() {
+  Ui ui;
+  ui.set_viewport(420, 200);
+  auto& chart = ui.add<Chart>(options());
+  chart.set_clock_mode(Chart::ClockMode::manual);
+  chart.append_sample(t0, 0);
+  chart.append_sample(t0 + 20s, 20);
+  chart.advance_display_time(t0 + 20s);
+  CHECK(chart.zoom_view(4));
+  ui.update(t0);
+  CHECK(traces(ui, Theme::dusk().blue) == 1);
+  float low = 0, high = 0;
+  for (const auto& shape : ui.draw_list().primitives())
+    if (shape.kind == Primitive::line && shape.fill == Theme::dusk().blue) std::tie(low, high) = std::pair(shape.a[1], shape.a[3]);
+  CHECK(near(low, 153, 0.1) && near(high, 50, 0.1)); // From 7.5 to 12.5, across the whole plot.
+  chart.clear();
+  chart.append_sample(t0, 0);
+  chart.append_sample(t0 + 10s, std::nullopt);
+  chart.append_sample(t0 + 20s, 20);
+  chart.advance_display_time(t0 + 20s);
+  chart.zoom_view(4);
+  ui.update(t0 + 1s);
+  CHECK(traces(ui, Theme::dusk().blue) == 0);
+}
+
+// Everything that moves by itself asks for its next frame.
+void scheduled_changes() {
+  auto wall = w0;
+  auto now = ReadingClock::now();
+  const auto make = [&](Ui& ui) -> Chart& {
+    ui.set_viewport(420, 200);
+    auto& chart = ui.add<Chart>(options());
+    chart.set_window(1h);
+    chart.set_future_window(1h);
+    chart.set_clock_sources({[&] { return now; }, [&] { return wall; }});
+    return chart;
+  };
+  {
+    Ui ui;
+    auto& chart = make(ui); // Its first prediction comes into view after an hour.
+    CHECK(chart.set_predictions({w0, w0 + 4h}, {{w0 + 2h, 1}, {w0 + 3h, 2}}));
+    ui.update(now);
+    CHECK(ui.next_wakeup() > now + 59min && ui.next_wakeup() < now + 61min);
+    wall += ui.next_wakeup() - now;
+    now = ui.next_wakeup();
+    CHECK(ui.update(now) && ui.next_wakeup() < now + 1min);
+    wall = w0;
+  }
+  {
+    Ui ui;
+    auto& chart = make(ui); // The present moves through a view that stays.
+    chart.append_observation(w0 - 1h, 1);
+    chart.append_observation(w0 - 30min, 1);
+    CHECK(chart.set_predictions({w0, w0 + 4h}, {{w0, 1}, {w0 + 3h, 2}}));
+    chart.set_return_to_live_after(0s);
+    CHECK(chart.zoom_view(4) && !chart.following_clock());
+    ui.update(now);
+    CHECK(ui.next_wakeup() < now + 1min);
+    // Nothing moves in a view of the past with absolute times.
+    CHECK(chart.pan_view(-1));
+    CHECK(ui.update(now) && ui.next_wakeup() > now + 10min);
+  }
+  {
+    Ui ui;
+    ui.set_viewport(420, 200);
+    auto& chart = ui.add<Chart>(options()); // The labels count the seconds since.
+    for (int i = 0; i <= 20; ++i) chart.append_sample(ReadingClock::now() - 20s + i * 1s, i);
+    chart.set_return_to_live_after(0s);
+    CHECK(chart.zoom_view(2));
+    const auto time = ReadingClock::now();
+    ui.update(time);
+    CHECK(ui.next_wakeup() > time && ui.next_wakeup() <= time + 1s);
+  }
+  {
+    Ui ui;
+    auto& chart = make(ui);
+    chart.set_clock_mode(Chart::ClockMode::manual);
+    chart.append_observation(w0, 1);
+    chart.advance_display_time(w0);
+    chart.set_return_to_live_after(48h);
+    CHECK(chart.zoom_view(2));
+    ui.update(now);
+    CHECK(ui.next_wakeup() > now + 47h);
+  }
+}
+
+// After the clock is set back, the value on display is as old as itself.
+void staleness_of_the_displayed_sample() {
+  Ui ui;
+  ui.set_viewport(420, 200);
+  auto& chart = ui.add<Chart>(options());
+  const auto now = ReadingClock::now();
+  auto wall = w0 + 20s;
+  chart.set_clock_sources({{}, [&] { return wall; }});
+  chart.set_stale_timeout(5s);
+  chart.append_observation(w0, Reading<double>{1.0, now - 20s, DataQuality::valid});
+  chart.append_observation(w0 + 20s, Reading<double>{2.0, now, DataQuality::valid});
+  ui.update(now);
+  CHECK(chart.readout() == "2.0 u");
+  wall = w0 + 10s;
+  chart.invalidate();
+  ui.update(now);
+  CHECK(chart.readout() == "1.0 u STALE");
+}
+
 } // namespace
 
 int main() {
@@ -255,5 +403,9 @@ int main() {
   touch();
   dense_history();
   idle_scheduling();
+  corrected_angles();
+  view_between_samples();
+  scheduled_changes();
+  staleness_of_the_displayed_sample();
   return test::result();
 }

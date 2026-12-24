@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -87,6 +88,8 @@ int main(int argc, char** argv) {
     else theme = argv[i];
   }
 
+  std::error_code ignored; // Writing the first file reports a directory that cannot be used.
+  std::filesystem::create_directories(directory, ignored);
   uwd::Ui ui;
   ui.set_viewport(size[0], size[1], size[2]);
   ui.set_theme(theme == "day" ? uwd::Theme::day() : theme == "night" ? uwd::Theme::night() : uwd::Theme::dusk());

@@ -8,7 +8,9 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <functional>
 #include <new>
+#include <string>
 
 namespace {
 std::atomic<std::size_t> allocations{0};
@@ -180,6 +182,166 @@ void drags_and_pinches() {
   CHECK(probe.count(Kind::pinch) == 1 && probe.count(Kind::tap) == 0 && probe.count(Kind::drag_begin) == 0);
 }
 
+// Calls back on one kind of gesture, and does not use any.
+class Reactor : public Widget {
+public:
+  Reactor(Kind kind, std::function<void()> react) : kind_(kind), react_(std::move(react)) {}
+
+protected:
+  void draw(Frame&) override {}
+  bool on_gesture(const Gesture& gesture) override {
+    if (gesture.kind != kind_) return false;
+    const auto react = react_; // The widget may be gone afterwards.
+    react();
+    return false;
+  }
+
+private:
+  Kind kind_;
+  std::function<void()> react_;
+};
+
+// Callbacks may remove the widget they belong to. The sanitizer build finds any later access.
+void callbacks_remove_widgets() {
+  for (const auto kind : {Kind::press, Kind::tap, Kind::double_tap, Kind::long_press, Kind::drag_begin, Kind::hover, Kind::leave,
+                          Kind::wheel, Kind::key}) {
+    Ui ui;
+    ui.set_viewport(200, 200);
+    Widget* self = nullptr;
+    int reactions = 0;
+    self = &ui.add<Reactor>(kind, [&] {
+      ++reactions;
+      ui.remove(*self);
+    });
+    ui.update(t0);
+    if (kind == Kind::hover || kind == Kind::leave) {
+      ui.hover({50, 50});
+      // Pressing ends the hover, which removes the widget about to be pressed.
+      CHECK(!ui.pointer_down(1, {50, 50}, t0));
+    } else if (kind == Kind::wheel) {
+      ui.wheel({50, 50}, {0, 1});
+    } else if (kind == Kind::key) {
+      ui.key(Key::home);
+    } else {
+      for (int tap = 0; tap < 2; ++tap) {
+        ui.pointer_down(1, {50, 50}, t0 + tap * 100ms);
+        if (kind == Kind::long_press) ui.update(t0 + 600ms);
+        if (kind == Kind::drag_begin) ui.pointer_move(1, {90, 50}, t0 + 10ms);
+        ui.pointer_up(1, {50, 50}, t0 + tap * 100ms + 20ms);
+      }
+    }
+    CHECK(reactions == 1 && ui.children().empty());
+    CHECK(!ui.pointer_down(1, {50, 50}, t0 + 5s) && !ui.pointer_up(1, {50, 50}, t0 + 5s));
+  }
+
+  // The usual way: a button that closes its own panel.
+  Ui ui;
+  ui.set_viewport(200, 200);
+  auto& panel = ui.add<Grid>();
+  auto& button = panel.add<Probe>();
+  std::string note = "a capture that is too long to be stored in place";
+  std::size_t length = 0;
+  button.on_tap = [&ui, &panel, &length, note] {
+    ui.remove(panel);
+    length = note.size();
+  };
+  ui.update(t0);
+  CHECK(ui.pointer_down(1, {50, 50}, t0) && ui.pointer_up(1, {50, 50}, t0 + 50ms));
+  CHECK(ui.children().empty() && length == note.size());
+}
+
+void callbacks_cancel_gestures() {
+  for (const auto kind : {Kind::drag_begin, Kind::drag, Kind::drag_end}) {
+    Ui ui;
+    ui.set_viewport(200, 200);
+    class Canceller : public Probe {
+    public:
+      Canceller(Ui& ui, Kind kind) : Probe({Kind::drag_begin, Kind::drag, Kind::drag_end, Kind::pinch}), ui_(ui), kind_(kind) {}
+
+    protected:
+      bool on_gesture(const Gesture& gesture) override {
+        if (gesture.kind == kind_ && !std::exchange(cancelled_, true)) ui_.pointer_cancel();
+        return Probe::on_gesture(gesture);
+      }
+
+    private:
+      Ui& ui_;
+      Kind kind_;
+      bool cancelled_ = false;
+    };
+    auto& probe = ui.add<Canceller>(ui, kind);
+    ui.update(t0);
+    ui.pointer_down(1, {50, 50}, t0);
+    ui.pointer_move(1, {80, 50}, t0 + 10ms);
+    ui.pointer_move(1, {90, 50}, t0 + 20ms);
+    ui.pointer_down(2, {150, 50}, t0 + 30ms); // Ends a drag, to begin a pinch.
+    ui.pointer_move(2, {160, 50}, t0 + 40ms);
+    CHECK(probe.count(Kind::pinch) == 0);
+    ui.pointer_up(1, {90, 50}, t0 + 50ms);
+    ui.pointer_up(2, {160, 50}, t0 + 60ms);
+    // Everything works again.
+    probe.seen.clear();
+    CHECK(ui.pointer_down(3, {50, 50}, t0 + 2s) && ui.pointer_up(3, {50, 50}, t0 + 2s + 50ms) && probe.count(Kind::tap) == 1);
+  }
+}
+
+// The application never sees the end of a touch that began on a widget.
+void removed_widgets_keep_their_touches() {
+  Ui ui;
+  ui.set_viewport(200, 200);
+  auto& probe = ui.add<Probe>(std::vector{Kind::pinch});
+  ui.update(t0);
+  CHECK(ui.pointer_down(1, {50, 50}, t0) && ui.pointer_down(2, {90, 50}, t0));
+  ui.remove(probe);
+  CHECK(ui.pointer_move(1, {60, 50}, t0 + 10ms) && ui.pointer_move(2, {95, 50}, t0 + 10ms));
+  CHECK(ui.pointer_up(1, {60, 50}, t0 + 20ms) && ui.pointer_up(2, {95, 50}, t0 + 20ms));
+  CHECK(!ui.pointer_move(1, {60, 50}, t0 + 30ms) && !ui.pointer_up(1, {60, 50}, t0 + 30ms));
+  CHECK(!ui.pointer_down(1, {50, 50}, t0 + 1s) && !ui.pointer_move(1, {60, 50}, t0 + 1s));
+}
+
+void double_taps_need_one_widget() {
+  Ui ui;
+  ui.set_viewport(200, 200);
+  auto &left = ui.add<Probe>(), &right = ui.add<Probe>();
+  left.set_bounds({0, 0, 100, 200});
+  right.set_bounds({100, 0, 100, 200});
+  int taps = 0;
+  right.on_tap = [&] { ++taps; };
+  ui.update(t0);
+  const auto tap = [&](float x, TimePoint time) {
+    ui.pointer_down(1, {x, 50}, time);
+    ui.pointer_up(1, {x, 50}, time + 20ms);
+  };
+  tap(95, t0);
+  tap(105, t0 + 100ms);
+  CHECK(right.count(Kind::double_tap) == 0 && taps == 1);
+  tap(105, t0 + 200ms);
+  CHECK(right.count(Kind::double_tap) == 1);
+}
+
+void layout_changes_redraw_once() {
+  Ui ui;
+  ui.set_viewport(200, 200);
+  auto& gauge = ui.add<CompassGauge>();
+  ui.update(t0);
+  gauge.set_bounds({500, 0, 100, 100});
+  CHECK(ui.update(t0 + 1s) && ui.draw_list().primitives().size() == 1); // Only the background is left.
+  gauge.set_heading_deg(5);
+  CHECK(!ui.update(t0 + 2s) && ui.next_wakeup() == TimePoint::max());
+  gauge.set_bounds({0, 0, 100, 100});
+  CHECK(ui.update(t0 + 3s) && ui.draw_list().primitives().size() > 10);
+  gauge.set_bounds({});
+  CHECK(ui.update(t0 + 4s) && ui.draw_list().primitives().size() == 1);
+  gauge.set_bounds({-10, -10, 100, 100});
+
+  // A minimized window does not keep the application awake.
+  ui.set_viewport(0, 0);
+  ui.update(t0 + 5s);
+  CHECK(!ui.update(t0 + 6s) && ui.next_wakeup() == TimePoint::max());
+  ui.set_viewport(200, 200);
+  CHECK(ui.update(t0 + 7s) && ui.draw_list().primitives().size() > 10);
+}
+
 void grids() {
   for (const Point size : {Point{1024, 600}, Point{600, 1024}, Point{320, 240}, Point{2560, 400}}) {
     Ui ui;
@@ -252,6 +414,11 @@ void pages() {
   now = settle(ui, now);
   pages.set_page(0, false);
   CHECK(ui.update(now) && ui.next_wakeup() == TimePoint::max() && gauges[0]->bounds().x == 0);
+
+  // Pages that ignore touches do not react to them between their children either.
+  pages.set_touch_enabled(false);
+  const auto dots = Point{ui.bounds().width / 2, ui.bounds().bottom() - 2};
+  CHECK(!ui.covers(dots));
 }
 
 void themes() {
@@ -298,6 +465,11 @@ int main() {
   readings_become_stale();
   taps_and_long_presses();
   drags_and_pinches();
+  callbacks_remove_widgets();
+  callbacks_cancel_gestures();
+  removed_widgets_keep_their_touches();
+  double_taps_need_one_widget();
+  layout_changes_redraw_once();
   grids();
   pages();
   themes();

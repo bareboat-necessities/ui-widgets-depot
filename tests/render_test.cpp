@@ -160,6 +160,41 @@ void instruments_without_data() {
   }
 }
 
+std::size_t glyphs(Widget& widget) {
+  Ui ui;
+  ui.adopt(std::unique_ptr<Widget>(&widget));
+  ui.set_viewport(250, 250);
+  ui.update(ReadingClock::now());
+  const auto count = std::ranges::count(ui.draw_list().primitives(), Primitive::glyph, &Primitive::kind);
+  ui.remove(widget).release(); // The caller owns it.
+  return static_cast<std::size_t>(count);
+}
+
+void dial_labels() {
+  // Both ends of a full circle are the same place, which has room for one label.
+  CircularGauge gauge;
+  CircularGauge::Style style;
+  style.start_bearing = 0;
+  style.end_bearing = 360;
+  style.major_ticks = 5;
+  gauge.set_style(style);
+  gauge.set_major_labels({"A", "B", "C", "D", "EEEE"});
+  const auto closed = glyphs(gauge);
+  gauge.set_major_labels({"A", "B", "C", "D", " "});
+  CHECK(glyphs(gauge) == closed);
+  gauge.set_major_labels({"", "B", "C", "D", "EEEE"});
+  CHECK(glyphs(gauge) == closed + 3);
+
+  // An uncertain direction says so even when the speed in the middle is certain.
+  WindAngleGauge wind;
+  const auto now = ReadingClock::now();
+  wind.set_speed_reading({14.0, now, DataQuality::valid});
+  wind.set_angle_reading({38.0, now, DataQuality::valid});
+  const auto certain = glyphs(wind);
+  wind.set_angle_reading({38.0, now, DataQuality::estimated});
+  CHECK(glyphs(wind) == certain + std::string_view("DIRECTIONEST").size());
+}
+
 } // namespace
 
 int main() {
@@ -167,5 +202,6 @@ int main() {
   blending_and_clipping();
   text();
   instruments_without_data();
+  dial_labels();
   return test::result();
 }

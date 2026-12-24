@@ -99,10 +99,10 @@ inline bool valid_range(double low, double high) {
   return std::isfinite(low) && std::isfinite(high) && low < high;
 }
 
-// Halving first avoids overflow for finite endpoints on either side of zero.
 inline double scale_fraction(double value, double low, double high) {
   if (!valid_range(low, high) || !std::isfinite(value)) return 0.0;
   value = std::clamp(value, low, high);
+  if (std::isfinite(high - low)) return (value - low) / (high - low);
   return (value / 2 - low / 2) / (high / 2 - low / 2);
 }
 

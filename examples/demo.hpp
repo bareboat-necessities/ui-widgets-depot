@@ -31,7 +31,6 @@ private:
   uwd::Ui& ui_;
   uwd::TimePoint start_, next_motion_, next_environment_, now_;
   WallTime wall_;
-  int theme_ = 0;
 
   uwd::Pages* pages_{};
   uwd::WindInstrumentPanel* wind_{};

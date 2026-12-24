@@ -57,9 +57,17 @@ TimePoint Ui::next_wakeup() const {
   return phase_ == Phase::pressed ? std::min(next, pressed_at_ + long_press_delay) : next;
 }
 
-Widget* Ui::dispatch(Widget* target, const Gesture& gesture) {
-  while (target && !target->on_gesture(gesture)) target = target->parent_;
-  return target;
+bool Ui::dispatch(Widget* target, const Gesture& gesture, Widget** user) {
+  const auto slot = dispatching_.size(); // Callbacks may dispatch as well.
+  dispatching_.push_back(target);
+  bool used = false;
+  while (dispatching_[slot] && !used) {
+    used = dispatching_[slot]->on_gesture(gesture);
+    if (!used && dispatching_[slot]) dispatching_[slot] = dispatching_[slot]->parent_;
+  }
+  if (user) *user = dispatching_[slot];
+  dispatching_.resize(slot);
+  return used;
 }
 
 Ui::Contact* Ui::contact(std::int64_t id) {
@@ -74,12 +82,20 @@ bool Ui::ignore(std::int64_t id) {
   return slot != ignored_.end();
 }
 
+bool Ui::forget(std::int64_t id) {
+  const auto slot = std::ranges::find(ignored_, std::optional(id));
+  if (slot == ignored_.end()) return false;
+  slot->reset();
+  return true;
+}
+
 bool Ui::pointer_down(std::int64_t id, Point position, TimePoint time) {
   if (contact(id)) pointer_cancel();
+  forget(id);
   if (phase_ == Phase::idle) {
+    if (hit(position)) hover_end(); // Its callback may change what is here.
     auto* target = hit(position);
     if (!target) return false;
-    hover_end();
     contacts_[0] = Contact{id, position, position};
     target_ = focus_ = target;
     owner_ = nullptr;
@@ -94,6 +110,7 @@ bool Ui::pointer_down(std::int64_t id, Point position, TimePoint time) {
     return hit(position) && ignore(id);
   *free = Contact{id, position, position};
   end_drag();
+  if (!contacts_[0] || !contacts_[1]) return true; // The callback cancelled the gesture.
   phase_ = Phase::pinching;
   spread_ = distance(contacts_[0]->last, contacts_[1]->last);
   return true;
@@ -116,7 +133,10 @@ bool Ui::pointer_move(std::int64_t id, Point position, TimePoint time) {
   }
   if (phase_ == Phase::pressed && distance(position, finger->start) >= drag_threshold) {
     const Point travel{position.x - finger->start.x, position.y - finger->start.y};
-    owner_ = dispatch(target_, {.kind = Kind::drag_begin, .position = position, .start = finger->start, .delta = travel});
+    Widget* owner = nullptr;
+    dispatch(target_, {.kind = Kind::drag_begin, .position = position, .start = finger->start, .delta = travel}, &owner);
+    if (!contact(id)) return true; // The callback cancelled the gesture.
+    owner_ = owner;
     phase_ = owner_ ? Phase::dragging : Phase::finished;
     velocity_ = {};
     moved_at_ = time;
@@ -141,18 +161,15 @@ void Ui::end_drag() {
 }
 
 bool Ui::pointer_up(std::int64_t id, Point position, TimePoint time) {
-  if (!contact(id)) {
-    const auto slot = std::ranges::find(ignored_, std::optional(id));
-    if (slot == ignored_.end()) return false;
-    slot->reset();
+  if (!contact(id)) return forget(id);
+  pointer_move(id, position, time);
+  if (phase_ == Phase::dragging && time - moved_at_ > std::chrono::milliseconds(100)) velocity_ = {};
+  if (contact(id)) end_drag();
+  if (!contact(id)) { // A callback cancelled the gesture.
+    forget(id);
     return true;
   }
-  pointer_move(id, position, time);
-  auto* finger = contact(id); // A callback may have cancelled the gesture.
-  if (!finger) return true;
-  const auto released = *finger;
-  if (phase_ == Phase::dragging && time - moved_at_ > std::chrono::milliseconds(100)) velocity_ = {};
-  end_drag();
+  const auto released = *contact(id);
   auto* target = target_;
   const bool tapped = phase_ == Phase::pressed;
   for (auto& other : contacts_)
@@ -164,10 +181,11 @@ bool Ui::pointer_up(std::int64_t id, Point position, TimePoint time) {
   phase_ = Phase::idle;
   target_ = nullptr;
   if (tapped && time - pressed_at_ < long_press_delay) {
-    const bool twice = time - pressed_at_ <= double_tap_delay && time >= tapped_at_ &&
+    const bool twice = target == tapped_on_ && time - pressed_at_ <= double_tap_delay && time >= tapped_at_ &&
         tapped_at_ != TimePoint::min() && time - tapped_at_ <= double_tap_delay && distance(position, tapped_) < 40;
     tapped_at_ = twice ? TimePoint::min() : time;
     tapped_ = position;
+    tapped_on_ = target;
     dispatch(target, {.kind = twice ? Kind::double_tap : Kind::tap, .position = position, .start = released.start});
   }
   return true;
@@ -183,11 +201,11 @@ void Ui::pointer_cancel() {
 
 bool Ui::hover(Point position) {
   if (phase_ != Phase::idle) return true;
-  auto* target = hit(position);
-  if (target != hovered_) hover_end();
-  hovered_ = target;
-  if (target) target->on_gesture({.kind = Kind::hover, .position = position, .start = position});
-  return target != nullptr;
+  if (hovered_ && hit(position) != hovered_) hover_end();
+  hovered_ = hit(position);
+  if (!hovered_) return false;
+  hovered_->on_gesture({.kind = Kind::hover, .position = position, .start = position});
+  return true;
 }
 
 void Ui::hover_end() {
@@ -196,16 +214,19 @@ void Ui::hover_end() {
 
 bool Ui::wheel(Point position, Point steps) {
   auto* target = hit(position);
+  if (!target) return false;
   dispatch(target, {.kind = Kind::wheel, .position = position, .start = position, .delta = steps});
-  return target != nullptr;
+  return true;
 }
 
 bool Ui::key(Key key) {
   const Gesture gesture{.kind = Kind::key, .key = key};
-  if (focus_) return dispatch(focus_, gesture) != nullptr;
-  return std::ranges::any_of(children(), [&](const auto& child) {
-    return child->visible() && static_cast<Widget&>(*child).on_gesture(gesture);
-  });
+  if (focus_) return dispatch(focus_, gesture);
+  for (std::size_t i = 0; i < children().size(); ++i) { // A callback may remove children.
+    Widget& child = *children()[i];
+    if (child.visible() && child.on_gesture(gesture)) return true;
+  }
+  return false;
 }
 
 void Ui::detached(Widget& widget) {
@@ -213,13 +234,19 @@ void Ui::detached(Widget& widget) {
     while (candidate && candidate != &widget) candidate = candidate->parent_;
     return candidate != nullptr;
   };
+  for (auto& current : dispatching_)
+    if (inside(current)) current = nullptr;
   if (inside(owner_) || inside(target_)) {
+    // The rest of these touches still belongs to the widgets, not to the application.
+    for (auto& finger : contacts_)
+      if (finger) ignore(finger->id);
     contacts_ = {};
     target_ = owner_ = nullptr;
     phase_ = Phase::idle;
   }
   if (inside(focus_)) focus_ = nullptr;
   if (inside(hovered_)) hovered_ = nullptr;
+  if (inside(tapped_on_)) tapped_on_ = nullptr;
 }
 
 } // namespace uwd

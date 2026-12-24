@@ -142,11 +142,6 @@ void Pages::draw(Frame& frame) {
   }
 }
 
-Widget* Pages::hit(Point position) {
-  auto* child = Container::hit(position);
-  return child ? child : this;
-}
-
 bool Pages::on_gesture(const Gesture& gesture) {
   const auto last = children().empty() ? 0 : children().size() - 1;
   switch (gesture.kind) {

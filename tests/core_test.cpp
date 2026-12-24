@@ -28,6 +28,8 @@ void angles_and_scales() {
   CHECK(!valid_range(0, infinity) && !valid_range(nan, 0));
   CHECK(scale_fraction(0, -maximum, maximum) == 0.5);
   CHECK(scale_fraction(-maximum, -maximum, maximum) == 0 && scale_fraction(maximum, -maximum, maximum) == 1);
+  constexpr double smallest = std::numeric_limits<double>::denorm_min();
+  CHECK(scale_fraction(0, 0, smallest) == 0 && scale_fraction(smallest, 0, smallest) == 1);
   CHECK(scale_fraction(10, 11, 15) == 0 && scale_fraction(100, 11, 15) == 1);
 
   const auto north = polar({}, 10, 0), starboard = polar({}, 10, 90), port = polar({}, 10, -90);
@@ -41,6 +43,8 @@ void angles_and_scales() {
 
 void text() {
   CHECK(number(-0.00005, 2).view() == "0.00" && number(-1.5, 1).view() == "−1.5");
+  CHECK(number(-0.5).view() == "0" && number(-0.0000005, 6).view().front() == '0' && number(-0.51).view() == "−1");
+  CHECK(number(-2.5e7).view() == "−2.50e+07" && Text().add_padded(std::numeric_limits<int>::min(), 3).view() == "−2147483648");
   CHECK(number(nan).view() == "—" && number(infinity).view() == "—");
   CHECK(number(999999).view() == "999999" && number(maximum).view().find("e+308") != std::string_view::npos);
   CHECK(number(1.25, 100).view() == "1.250000");

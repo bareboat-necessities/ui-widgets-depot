@@ -136,18 +136,20 @@ void CircularGauge::draw_scale(Frame& frame) const {
   if (!on_ring && !zones_.empty()) outer -= width;
   outer -= 2;
 
+  const bool closed = style_.end_bearing - style_.start_bearing == 360;
   const int steps = (style_.major_ticks - 1) * (style_.minor_ticks + 1);
   for (int step = 0; step <= steps; ++step) {
     const float share = static_cast<float>(step) / static_cast<float>(steps);
     const float angle = std::lerp(style_.start_bearing, style_.end_bearing, share);
     const bool major = step % (style_.minor_ticks + 1) == 0;
-    if (step == steps && style_.end_bearing - style_.start_bearing == 360) break; // The first tick is already here.
+    if (step == steps && closed) break; // The first tick is already here.
     p.radial_tick({}, angle, outer, outer - radius * (major ? style_.major_tick_length : style_.minor_tick_length),
                   major ? 1.6f : 1.0f, theme.tick.with_opacity(major ? 1.0f : 0.8f));
   }
   for (int i = 0; i < style_.major_ticks; ++i) {
     const double share = static_cast<double>(i) / (style_.major_ticks - 1);
     const auto label = format_major_label(i, std::lerp(low_, high_, share));
+    if (closed && i == style_.major_ticks - 1 && !format_major_label(0, low_).empty()) break; // So is the first label.
     p.text(label, polar({}, radius * style_.label_radius, std::lerp(style_.start_bearing, style_.end_bearing, static_cast<float>(share))),
            8.5f, theme.text, Align::center, true, 46);
   }
@@ -176,7 +178,8 @@ void CircularGauge::draw(Frame& frame) {
     }
     if (style_.needle_length > 0) p.line({}, polar({}, radius * style_.needle_length, angle), 2.6f, accent);
     p.disc({}, radius * style_.hub_radius, theme.text);
-  } else if (status != readout_status) {
+  }
+  if (status != DataQuality::valid && status != readout_status) {
     p.text(Text("DIRECTION ").add(quality_text(status)), {0, -36}, 9, quality_color(theme, status),
            Align::center, false, 130);
   }

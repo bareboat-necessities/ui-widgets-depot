@@ -81,7 +81,10 @@ Widget::~Widget() = default;
 
 void Widget::set_bounds(Rect bounds) {
   placed_ = true;
+  if (bounds == bounds_) return;
   move_to(bounds);
+  // It may have left its parent's area, whose next frame then lacks it.
+  if (parent_) static_cast<Widget*>(parent_)->invalidate();
 }
 
 void Widget::move_to(Rect bounds) {
@@ -110,8 +113,10 @@ void Widget::set_stale_timeout(Duration timeout) {
 }
 
 bool Widget::on_gesture(const Gesture& gesture) {
-  const auto& callback = gesture.kind == Gesture::Kind::long_press ? on_long_press : on_tap;
-  if ((gesture.kind != Gesture::Kind::tap && gesture.kind != Gesture::Kind::long_press) || !callback) return false;
+  if (gesture.kind != Gesture::Kind::tap && gesture.kind != Gesture::Kind::long_press) return false;
+  // A copy, because the callback may remove this widget.
+  const auto callback = gesture.kind == Gesture::Kind::long_press ? on_long_press : on_tap;
+  if (!callback) return false;
   callback();
   return true;
 }
@@ -119,8 +124,8 @@ bool Widget::on_gesture(const Gesture& gesture) {
 Widget* Widget::hit(Point) { return touch_enabled_ ? this : nullptr; }
 
 void Widget::render(Frame& parent) {
-  if (!visible_ || bounds_.empty()) return;
   redraw_at_ = TimePoint::max();
+  if (!visible_ || bounds_.empty()) return;
   last_drawn_ = parent.now;
   const Theme& theme = theme_ ? *theme_ : parent.theme;
   Frame frame{parent.paint, theme, parent.now, *this};
@@ -174,6 +179,7 @@ Widget* Container::hit(Point position) {
 
 TimePoint Container::next_redraw() const {
   auto next = Widget::next_redraw();
+  if (!visible() || bounds().empty()) return next;
   for (const auto& child : children_)
     if (shown(*child)) next = std::min(next, child->next_redraw());
   return next;

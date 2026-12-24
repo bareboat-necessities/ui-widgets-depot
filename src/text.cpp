@@ -67,22 +67,22 @@ Text& Text::add(std::string_view text) {
 
 Text& Text::add_number(double value, int decimals) {
   if (!std::isfinite(value)) return add("—");
-  constexpr double half_steps[]{0.5, 0.05, 0.005, 0.0005, 0.00005, 0.000005, 0.0000005};
   decimals = std::clamp(decimals, 0, 6);
-  if (std::abs(value) < half_steps[decimals]) value = 0.0;
-  if (value < 0) add("−");
+  const bool negative = value < 0;
   value = std::abs(value);
   const bool scientific = value >= 1e6;
   char digits[32];
   const auto end = std::to_chars(digits, digits + sizeof(digits), value,
                                  scientific ? std::chars_format::scientific : std::chars_format::fixed,
                                  scientific ? 2 : decimals);
-  return add({digits, static_cast<std::size_t>(end.ptr - digits)});
+  const std::string_view magnitude(digits, static_cast<std::size_t>(end.ptr - digits));
+  if (negative && magnitude.find_first_not_of("0.") != std::string_view::npos) add("−"); // Never for a rounded zero.
+  return add(magnitude);
 }
 
 Text& Text::add_padded(int value, int digits) {
   char text[12];
-  const auto end = std::to_chars(text, text + sizeof(text), std::abs(value));
+  const auto end = std::to_chars(text, text + sizeof(text), value < 0 ? 0u - static_cast<unsigned>(value) : static_cast<unsigned>(value));
   const auto length = static_cast<int>(end.ptr - text);
   if (value < 0) add("−");
   for (int i = length; i < digits; ++i) add("0");

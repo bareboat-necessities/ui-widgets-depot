@@ -47,7 +47,15 @@ bool Sdl2Input::mouse_button(const SDL_MouseButtonEvent& event) {
     if (pressed) touch_mouse_on_widgets_ = ui_.covers(position);
     return touch_mouse_on_widgets_;
   }
-  if (event.button != SDL_BUTTON_LEFT) return ui_.covers(position);
+  if (event.button != SDL_BUTTON_LEFT) {
+    // The widgets do not use these, but the application gets both the press and the release or neither.
+    const auto mask = std::uint32_t{1} << (event.button & 31);
+    if (pressed && ui_.covers(position)) buttons_on_widgets_ |= mask;
+    else if (pressed) buttons_on_widgets_ &= ~mask;
+    const bool ours = (buttons_on_widgets_ & mask) != 0;
+    if (!pressed) buttons_on_widgets_ &= ~mask;
+    return ours;
+  }
   const auto time = event_time(event.timestamp);
   return pressed ? ui_.pointer_down(mouse_id, position, time) : ui_.pointer_up(mouse_id, position, time);
 }
@@ -82,7 +90,8 @@ bool Sdl2Input::handle(const SDL_Event& event) {
     case SDL_MOUSEMOTION: {
       if (event.motion.which == SDL_TOUCH_MOUSEID) return touch_mouse_on_widgets_;
       const auto position = logical(static_cast<float>(event.motion.x), static_cast<float>(event.motion.y));
-      if (event.motion.state != 0) return ui_.pointer_move(mouse_id, position, event_time(event.motion.timestamp));
+      if ((event.motion.state & SDL_BUTTON_LMASK) != 0) return ui_.pointer_move(mouse_id, position, event_time(event.motion.timestamp));
+      if (event.motion.state != 0) return buttons_on_widgets_ != 0;
       return ui_.hover(position);
     }
     case SDL_MOUSEWHEEL: return event.wheel.which != SDL_TOUCH_MOUSEID && wheel(event.wheel);

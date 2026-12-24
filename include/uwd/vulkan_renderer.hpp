@@ -40,7 +40,8 @@ public:
   // Needed only for a render pass incompatible with the current one. The device must be idle.
   void set_target(const VulkanTarget& target);
 
-  // Uploads the font once, and the list when it changed.
+  // Uploads the list when it changed, and the font with the first call. The
+  // commands of that call must be submitted. If they are dropped, create a new renderer.
   void prepare(VkCommandBuffer commands, std::uint32_t frame, const DrawList& list);
   // Changes the bound pipeline, its first descriptor set and vertex buffer, the viewport and the scissor.
   void draw(VkCommandBuffer commands, std::uint32_t frame, const DrawList& list, VkOffset2D position = {}) const;
@@ -67,6 +68,7 @@ private:
   void create_layout();
   VkPipeline create_pipeline(const VulkanTarget& target) const;
   void upload_font(VkCommandBuffer commands) const;
+  void store(Frame& slot, const DrawList& list) const;
   void release();
 
   VkPhysicalDevice physical_device_;

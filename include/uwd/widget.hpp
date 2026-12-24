@@ -78,12 +78,14 @@ public:
   // Natural size, used for proportions by automatic layouts.
   virtual Point design_size() const { return {320, 250}; }
 
+  // These may remove the widget.
   std::function<void()> on_tap;
   std::function<void()> on_long_press;
 
 protected:
   virtual void draw(Frame& frame) = 0;
   // Returns whether the gesture was used. Unused gestures go to the parent.
+  // An override that removes its own widget must not touch it afterwards.
   virtual bool on_gesture(const Gesture& gesture);
   virtual void arrange() {}
   virtual Widget* hit(Point position);
