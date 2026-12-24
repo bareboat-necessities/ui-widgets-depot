@@ -1,0 +1,163 @@
+#pragma once
+
+#include "uwd/measurement.hpp"
+#include "uwd/painter.hpp"
+#include "uwd/theme.hpp"
+
+#include <functional>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace uwd {
+
+class Container;
+class Widget;
+
+enum class Key : std::uint8_t { left, right, home, escape, plus, minus };
+
+// Positions are logical units in the space of Widget::bounds().
+struct Gesture {
+  enum class Kind : std::uint8_t {
+    press, tap, double_tap, long_press, // The finger is down for press and long_press.
+    drag_begin, drag, drag_end,         // The widget that accepts drag_begin receives the others.
+    pinch, wheel, hover, leave, key
+  };
+  Kind kind;
+  Point position{};
+  Point start{};    // Where the finger went down.
+  Point delta{};    // Movement since the previous event, or wheel steps.
+  Point velocity{}; // Units per second, for drag_end.
+  float scale = 1;  // Pinch factor since the previous event.
+  Key key{};
+};
+
+// Everything a widget needs to draw one frame.
+struct Frame {
+  Painter& paint;
+  const Theme& theme;
+  TimePoint now;
+  Widget& widget;
+
+  // The reading's quality now. A fresh reading also schedules the frame on which it becomes stale.
+  template<class T>
+  DataQuality quality(const Reading<T>& reading) const;
+  // Requests a frame at a later time.
+  void wake_at(TimePoint time) const;
+  // A plain-text summary of what is shown, for accessibility and tests.
+  void readout(std::string_view text) const;
+};
+
+// Create, update and draw every widget of one tree on the same thread.
+class Widget {
+public:
+  Widget() = default;
+  virtual ~Widget();
+  Widget(const Widget&) = delete;
+  Widget& operator=(const Widget&) = delete;
+
+  const Rect& bounds() const { return bounds_; }
+  void set_bounds(Rect bounds);
+  bool visible() const { return visible_; }
+  void set_visible(bool visible);
+  // A widget that ignores touches lets them reach whatever is behind it.
+  void set_touch_enabled(bool enabled) { touch_enabled_ = enabled; }
+  // Overrides the inherited theme for this widget and its children.
+  void set_theme(std::shared_ptr<const Theme> theme);
+
+  // Zero, the default, never marks readings stale.
+  void set_stale_timeout(Duration timeout);
+  // Limits data-driven redraws. The last update is always shown.
+  void set_refresh_interval(Duration interval) { refresh_interval_ = std::max(Duration::zero(), interval); }
+  void invalidate() { redraw_at_ = TimePoint::min(); }
+
+  std::string_view readout() const { return readout_; }
+
+  // Natural size, used for proportions by automatic layouts.
+  virtual Point design_size() const { return {320, 250}; }
+
+  std::function<void()> on_tap;
+  std::function<void()> on_long_press;
+
+protected:
+  virtual void draw(Frame& frame) = 0;
+  // Returns whether the gesture was used. Unused gestures go to the parent.
+  virtual bool on_gesture(const Gesture& gesture);
+  virtual void arrange() {}
+  virtual Widget* hit(Point position);
+  // The next frame wanted by this widget or its children.
+  virtual TimePoint next_redraw() const { return redraw_at_; }
+
+  void data_changed() { redraw_at_ = std::min(redraw_at_, add_delay(last_drawn_, refresh_interval_)); }
+
+  template<class T>
+  bool replace_reading(Reading<T>& current, const Reading<T>& next) {
+    const bool changed = current.value != next.value || current.quality != next.quality ||
+        (stale_timeout_ > Duration::zero() && current.timestamp != next.timestamp);
+    current = next;
+    if (changed) data_changed();
+    return changed;
+  }
+
+private:
+  friend struct Frame;
+  friend class Container;
+  friend class Ui;
+  void render(Frame& parent);
+  void move_to(Rect bounds);
+
+  Container* parent_ = nullptr;
+  std::shared_ptr<const Theme> theme_;
+  Rect bounds_;
+  TimePoint redraw_at_ = TimePoint::min();
+  TimePoint last_drawn_ = TimePoint::min();
+  Duration stale_timeout_{};
+  Duration refresh_interval_{};
+  Text readout_;
+  bool visible_ = true;
+  bool touch_enabled_ = true;
+  bool placed_ = false;
+};
+
+template<class T>
+DataQuality Frame::quality(const Reading<T>& reading) const {
+  const auto status = reading.quality_at(now, widget.stale_timeout_);
+  if (widget.stale_timeout_ > Duration::zero() && has_indicator(status))
+    wake_at(add_delay(reading.timestamp, widget.stale_timeout_));
+  return status;
+}
+
+// Owns its children and draws them in order. Children keep the bounds they are
+// given. One that lies wholly outside its container costs nothing.
+class Container : public Widget {
+public:
+  template<class T, class... Args>
+  T& add(Args&&... args) {
+    auto child = std::make_unique<T>(std::forward<Args>(args)...);
+    auto& reference = *child;
+    adopt(std::move(child));
+    return reference;
+  }
+  void adopt(std::unique_ptr<Widget> child);
+  // Returns ownership, or null when the widget is not a child.
+  std::unique_ptr<Widget> remove(Widget& child);
+  std::span<const std::unique_ptr<Widget>> children() const { return children_; }
+
+protected:
+  void draw(Frame& frame) override;
+  Widget* hit(Point position) override;
+  TimePoint next_redraw() const override;
+  // Called on every ancestor after a widget leaves the tree.
+  virtual void detached(Widget& widget);
+  // Places a child without marking its position as chosen by the application.
+  static void place(Widget& child, Rect bounds) { child.move_to(bounds); }
+  static bool placed(const Widget& child) { return child.placed_; }
+
+private:
+  bool shown(const Widget& child) const;
+  std::vector<std::unique_ptr<Widget>> children_;
+};
+
+} // namespace uwd

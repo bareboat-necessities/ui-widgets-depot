@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, os: ubuntu-24.04}
+          - {arch: arm64, os: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libsdl2-dev libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers glslang-tools xvfb xauth
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DUWD_WERROR=ON -DCMAKE_INSTALL_PREFIX="$PWD/installed"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Run the showcase
+        run: timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" build/showcase --frames 60
+      - name: Check the shaders
+        run: |
+          glslangValidator -V --target-env vulkan1.0 shaders/widget.vert -o /dev/null
+          glslangValidator -V --target-env vulkan1.0 shaders/widget.frag -o /dev/null
+      - name: Use the installed package
+        run: |
+          cmake --install build
+          cmake -S tests/consumer -B build-consumer -G Ninja -DCMAKE_PREFIX_PATH="$PWD/installed"
+          cmake --build build-consumer
+          build-consumer/consumer
+      - name: Measure
+        run: |
+          build/benchmark
+          mkdir snapshots
+          build/snapshot snapshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshots-${{ matrix.arch }}
+          path: snapshots
+
+  sanitizers:
+    name: Address and undefined behavior sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libsdl2-dev libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DUWD_SANITIZE=ON
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, os: windows-2022, platform: x64, triplet: x64-windows}
+          - {arch: arm64, os: windows-11-arm, platform: ARM64, triplet: arm64-windows}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ matrix.triplet }}-1
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $root) {
+            $root = "$env:RUNNER_TEMP\vcpkg"
+            git clone --depth 1 https://github.com/microsoft/vcpkg $root
+            & "$root\bootstrap-vcpkg.bat" -disableMetrics
+          }
+          & "$root\vcpkg.exe" install sdl2 vulkan-headers vulkan-loader --triplet ${{ matrix.triplet }} --host-triplet ${{ matrix.triplet }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "VCPKG_ROOT_USED=$root" >> $env:GITHUB_ENV
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S . -B build -A ${{ matrix.platform }} -DUWD_WERROR=ON
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT_USED\scripts\buildsystems\vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        # Without a Vulkan driver on the runner, the Vulkan test reports itself as skipped.
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Measure
+        run: build\Release\benchmark.exe

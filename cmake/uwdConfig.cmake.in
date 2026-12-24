@@ -1,0 +1,11 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+if(@UWD_BUILD_VULKAN@)
+  find_dependency(Vulkan)
+endif()
+if(@UWD_BUILD_SDL2@)
+  find_dependency(SDL2 CONFIG)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/uwdTargets.cmake")
+check_required_components(uwd)
