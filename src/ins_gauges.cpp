@@ -121,7 +121,7 @@ void ArtificialHorizonGauge::draw_content(Frame& frame) {
   };
   const auto heave_name = frame.tr(Message::heave);
   const bool wide = p.measure(heave_name, 11, true) > 58; // Clears the roll scale from above.
-  p.text(heave_name, {264, wide ? 63.0f : 76.0f}, 11, s.muted, Align::center, true, wide ? 86 : 0);
+  p.text(heave_name, {264, wide ? 63.0f : 76.0f}, 11, s.muted, Align::center, true, wide ? 86.0f : 0.0f);
   const auto heave_text = describe(reading_.heave_m, heave_status, 2, " m", heave_limit);
   p.text(heave_text, {264, 103}, 18, heave_limit ? s.amber : quality_color(s, heave_status), Align::center, true, 90);
   p.line({264, 131}, {264, 192}, 4, s.border);
@@ -137,7 +137,7 @@ void ArtificialHorizonGauge::draw_content(Frame& frame) {
   const auto pitch_text = describe(reading_.pitch_deg, pitch_status, 1, "°", pitch_limit);
   // Beside the values, or above them in languages with longer names.
   const bool above = std::max(p.measure(roll_name, 11, true), p.measure(pitch_name, 11, true)) > 44;
-  const float name_y = above ? 238 : 249, value_y = above ? 255 : 249, value_width = above ? 114 : 76;
+  const float name_y = above ? 238.0f : 249.0f, value_y = above ? 255.0f : 249.0f, value_width = above ? 114.0f : 76.0f;
   p.text(roll_name, {22, name_y}, 11, s.muted, Align::left, true, 114);
   p.text(roll_text, {136, value_y}, 18, roll_limit ? s.amber : quality_color(s, roll_status), Align::right, true, value_width);
   p.text(pitch_name, {176, name_y}, 11, s.muted, Align::left, true, 122);
