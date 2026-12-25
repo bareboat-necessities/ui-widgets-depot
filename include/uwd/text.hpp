@@ -9,7 +9,7 @@ namespace uwd {
 // UTF-8 text in a fixed buffer. Formatting a readout never allocates.
 class Text {
 public:
-  static constexpr std::size_t capacity = 95;
+  static constexpr std::size_t capacity = 255;
 
   Text() = default;
   Text(std::string_view text) { add(text); }

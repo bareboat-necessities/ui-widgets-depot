@@ -46,9 +46,11 @@ uwd_library(core
   src/circular_gauge.cpp
   src/environment_gauges.cpp
   src/ins_gauges.cpp
+  src/language.cpp
   src/layout.cpp
   src/marine_gauges.cpp
   src/painter.cpp
+  src/shaping.cpp
   src/software_renderer.cpp
   src/text.cpp
   src/time_series_chart.cpp
@@ -102,6 +104,7 @@ if(UWD_INSTALL)
   install(TARGETS ${uwd_libraries} EXPORT uwdTargets)
   install(DIRECTORY include/uwd TYPE INCLUDE)
   install(FILES LICENSE third_party/montserrat/OFL.txt TYPE DOC)
+  install(FILES third_party/noto/OFL.txt TYPE DOC RENAME OFL-Noto.txt)
   install(EXPORT uwdTargets NAMESPACE uwd:: DESTINATION "${uwd_config_dir}")
   configure_package_config_file(cmake/uwdConfig.cmake.in uwdConfig.cmake INSTALL_DESTINATION "${uwd_config_dir}")
   write_basic_package_version_file(uwdConfigVersion.cmake COMPATIBILITY SameMinorVersion)

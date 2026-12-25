@@ -9,11 +9,11 @@ namespace {
 
 constexpr Point dial_center{160, 145};
 
-void power_node(Frame& frame, Point at, const char* title, std::string_view reading, Color accent,
+void power_node(Frame& frame, Point at, Message title, std::string_view reading, Color accent,
                 std::string_view detail = {}) {
   auto& p = frame.paint;
   p.box({at.x - 42, at.y - 31, 84, 62}, 6, accent.with_opacity(0.14f), accent.with_opacity(0.75f), 1.1f);
-  p.text(title, {at.x, at.y - 16}, 11.5f, accent, Align::center, true, 76);
+  p.text(frame.tr(title), {at.x, at.y - 16}, 11.5f, accent, Align::center, true, 76);
   p.text(reading, {at.x, at.y + (detail.empty() ? 6.0f : 0.0f)}, 15, frame.theme.text, Align::center, true, 73);
   p.text(detail, {at.x, at.y + 17}, 11, frame.theme.muted, Align::center, false, 73);
 }
@@ -67,8 +67,9 @@ void CompassGauge::set_heading_reading(Reading<double> heading, HeadingReference
 void CompassGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
-  p.text("COMPASS", {16, 24}, 14, s.text, Align::left, true);
-  p.text(reference_ == HeadingReference::true_north ? "TRUE" : "MAG", {304, 24}, 13, s.muted, Align::right);
+  p.text(frame.tr(Message::compass), {16, 24}, 14, s.text, Align::left, true, 150);
+  p.text(frame.tr(reference_ == HeadingReference::true_north ? Message::true_north : Message::magnetic_north), {304, 24}, 13,
+         s.muted, Align::right, false, 130);
   p.disc(dial_center, 94, s.face, s.border, 1.5f);
 
   const auto status = frame.quality(heading_);
@@ -79,17 +80,18 @@ void CompassGauge::draw_content(Frame& frame) {
       p.radial_tick(dial_center, static_cast<float>(bearing) - heading, 88, major ? 76.0f : 82.0f,
                     major ? 2.0f : 1.0f, s.tick);
     }
-    const std::array<std::pair<const char*, Color>, 4> cardinals{{{"N", s.red}, {"E", s.text}, {"S", s.blue}, {"W", s.text}}};
+    const std::array<std::pair<Message, Color>, 4> cardinals{
+        {{Message::north, s.red}, {Message::east, s.text}, {Message::south, s.blue}, {Message::west, s.text}}};
     for (std::size_t i = 0; i < cardinals.size(); ++i) {
       const auto at = polar(dial_center, 58, 90 * static_cast<float>(i) - heading);
       p.box({at.x - 14, at.y - 14, 28, 28}, 6, cardinals[i].second.with_opacity(i % 2 == 0 ? 0.20f : 0.09f));
-      p.text(cardinals[i].first, at, 16, cardinals[i].second, Align::center, true);
+      p.text(frame.tr(cardinals[i].first), at, 16, cardinals[i].second, Align::center, true, 25);
     }
   }
-  Text readout(quality_text(status));
+  Text readout(frame.quality_text(status));
   if (heading_.value) {
     readout.clear();
-    readout.add_padded(static_cast<int>(std::lround(*heading_.value) % 360), 3).add("°").add(status_suffix(status));
+    readout.add_padded(static_cast<int>(std::lround(*heading_.value) % 360), 3).add("°").add(frame.status_suffix(status));
   }
   p.text(readout, dial_center, 28, quality_color(s, status), Align::center, true, 84);
   frame.readout(readout);
@@ -116,8 +118,9 @@ void MarineAngleGauge::draw_content(Frame& frame) {
 
   const auto status = frame.quality(angle_);
   const bool limited = angle_.value && std::abs(*angle_.value) > limit_;
-  const auto readout = reading_text(angle_, status, 1, "°").add(limited ? " LIMIT" : "");
-  p.text(rudder ? "RUDDER" : "HEEL", {16, 24}, 14, s.text, Align::left, true);
+  auto readout = frame.reading_text(angle_, status, 1, "°");
+  if (limited) readout.add(" ").add(frame.tr(Message::limit));
+  p.text(frame.tr(rudder ? Message::rudder : Message::heel), {16, 24}, 14, s.text, Align::left, true, 110);
   p.text(readout, {304, 24}, 22, limited ? s.amber : quality_color(s, status), Align::right, true, 170);
   frame.readout(readout);
 
@@ -141,8 +144,8 @@ void MarineAngleGauge::draw_content(Frame& frame) {
     p.line(pivot, polar(pivot, 100, angle), 5, accent);
   }
   p.disc(pivot, 6.5f, has_indicator(status) ? accent : s.tick);
-  p.text("PORT", {16, 226}, 11, s.port, Align::left, true);
-  p.text("STBD", {304, 226}, 11, s.starboard, Align::right, true);
+  p.text(frame.tr(Message::port), {16, 226}, 11, s.port, Align::left, true, 84);
+  p.text(frame.tr(Message::starboard), {304, 226}, 11, s.starboard, Align::right, true, 84);
 }
 
 void TankLevelsGauge::set_tanks(const std::vector<TankLevel>& tanks) {
@@ -165,10 +168,10 @@ void TankLevelsGauge::set_level(std::size_t tank, Reading<double> percent) {
 void TankLevelsGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
-  p.text("TANK LEVELS", {16, 24}, 14, s.text, Align::left, true);
+  p.text(frame.tr(Message::tank_levels), {16, 24}, 14, s.text, Align::left, true, 288);
   if (tanks_.empty()) {
-    p.text("No tanks configured", {160, 130}, 16, s.muted);
-    frame.readout("No tanks configured");
+    p.text(frame.tr(Message::no_tanks), {160, 130}, 16, s.muted, Align::center, false, 288);
+    frame.readout(frame.tr(Message::no_tanks));
     return;
   }
   const auto columns = std::min<std::size_t>(tanks_.size(), 4);
@@ -182,15 +185,16 @@ void TankLevelsGauge::draw_content(Frame& frame) {
     const auto status = frame.quality(tank.percent);
     const float x = 16 + (static_cast<float>(i % columns) + 0.5f) * cell;
     const float y = 49 + static_cast<float>(i / columns) * row_height;
-    p.text(tank.name, {x, y + 5}, 12.5f, s.text, Align::center, false, cell - 6);
+    const auto name = tank.name.in(frame.language());
+    p.text(name, {x, y + 5}, 12.5f, s.text, Align::center, false, cell - 6);
     const Rect body{x - bar / 2, y + 15, bar, bar_height};
     p.box(body, 7, s.face);
     if (has_indicator(status)) p.box_level(body, 7, tank.color.in(s), static_cast<float>(*tank.percent.value) / 100);
     p.box(body, 7, {}, s.border, 1);
-    const auto level = reading_text(tank.percent, status, 1, "%");
+    const auto level = frame.reading_text(tank.percent, status, 1, "%");
     p.text(level, {x, body.bottom() + 11}, 13, status == DataQuality::valid ? s.muted : quality_color(s, status),
            Align::center, false, cell - 6);
-    summary.add(i ? ", " : "").add(tank.name).add(" ").add(level);
+    summary.add(i ? ", " : "").add(name).add(" ").add(level);
   }
   frame.readout(summary);
 }
@@ -216,8 +220,8 @@ EngineGauge::EngineGauge(Instrument instrument) : instrument_(instrument) {
   dial.accent = instrument == Instrument::temperature ? &Theme::amber : &Theme::blue;
   set_style(dial);
   set_range(0, instrument == Instrument::rpm ? 6000 : 120);
-  set_title(instrument == Instrument::rpm ? "ENGINE RPM"
-            : instrument == Instrument::oil_pressure ? "OIL PRESSURE" : "ENGINE TEMP");
+  set_title(instrument == Instrument::rpm ? Message::engine_rpm
+            : instrument == Instrument::oil_pressure ? Message::oil_pressure : Message::engine_temperature);
 }
 
 bool EngineGauge::accepts_value(double value) const {
@@ -231,13 +235,15 @@ Text EngineGauge::format_major_label(int index, double value) const {
   return number(value);
 }
 
-Text EngineGauge::format_value(double value) const {
+Text EngineGauge::readout_text(const Frame& frame, DataQuality) const {
+  const auto value = displayed_value();
+  if (!value) return {};
   switch (instrument_) {
-    case Instrument::rpm: return number(value).add(" rpm");
-    case Instrument::oil_pressure: return number(value, 1).add(" psi");
+    case Instrument::rpm: return number(*value).add(" ").add(frame.tr(Message::rpm));
+    case Instrument::oil_pressure: return number(*value, 1).add(" psi");
     case Instrument::temperature: break;
   }
-  return number(value, 1).add(" °C");
+  return number(*value, 1).add(" °C");
 }
 
 void ClockGauge::set_time_reading(Reading<std::chrono::seconds> since_midnight, std::string_view date) {
@@ -253,15 +259,15 @@ void ClockGauge::set_time_reading(Reading<std::chrono::seconds> since_midnight, 
 void ClockGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
-  p.text(date_.empty() ? "CLOCK" : date_.view(), {16, 24}, 14, s.text, Align::left, true, 155);
+  p.text(date_.empty() ? frame.tr(Message::clock) : date_.view(), {16, 24}, 14, s.text, Align::left, true, 155);
   const auto status = frame.quality(time_);
-  Text readout(status == DataQuality::unavailable ? "—:—:—" : quality_text(status));
+  Text readout(status == DataQuality::unavailable ? "—:—:—" : frame.quality_text(status));
   if (time_.value) {
     const std::chrono::hh_mm_ss time{*time_.value};
     readout.clear();
     readout.add_padded(static_cast<int>(time.hours().count()), 2).add(":")
         .add_padded(static_cast<int>(time.minutes().count()), 2).add(":")
-        .add_padded(static_cast<int>(time.seconds().count()), 2).add(status_suffix(status));
+        .add_padded(static_cast<int>(time.seconds().count()), 2).add(frame.status_suffix(status));
   }
   p.text(readout, {304, 24}, 17, quality_color(s, status), Align::right, true, 144);
   frame.readout(readout);
@@ -302,9 +308,9 @@ void PowerFeedsGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
   const auto& f = feeds_;
-  p.text("ELECTRICAL", {16, 24}, 14, s.text, Align::left, true);
+  p.text(frame.tr(Message::electrical), {16, 24}, 14, s.text, Align::left, true, 288);
   constexpr float left = 58, middle = 160, right = 262, ac = 80, bus = 147, dc = 204;
-  const auto watts = [&](const Reading<double>& value) { return reading_text(value, frame.quality(value), 0, " W"); };
+  const auto watts = [&](const Reading<double>& value) { return frame.reading_text(value, frame.quality(value), 0, " W"); };
 
   p.line({left, bus}, {right, bus}, 2.8f, s.tick.with_opacity(0.6f));
   feed_link(frame, {left + 42, ac}, {middle - 42, ac}, f.shore_w, s.blue);
@@ -315,14 +321,14 @@ void PowerFeedsGauge::draw_content(Frame& frame) {
   feed_link(frame, {middle, bus}, {middle, dc - 31}, f.dc_load_w, s.blue);
   p.disc({middle, bus}, 3.2f, s.tick);
 
-  const auto charge = reading_text(f.battery_percent, frame.quality(f.battery_percent), 1, "%");
-  power_node(frame, {left, ac}, "Shore", watts(f.shore_w), s.red);
-  power_node(frame, {middle, ac}, "Inverter", watts(f.inverter_w), s.blue);
-  power_node(frame, {right, ac}, "AC load", watts(f.ac_load_w), s.green);
-  power_node(frame, {left, dc}, "Battery", charge, s.blue, watts(f.battery_w));
-  power_node(frame, {middle, dc}, "DC load", watts(f.dc_load_w), s.green);
-  power_node(frame, {right, dc}, "Solar PV", watts(f.solar_w), s.amber);
-  frame.readout(Text("Battery ").add(charge).add(", solar ").add(watts(f.solar_w)).add(", shore ").add(watts(f.shore_w)));
+  const auto charge = frame.reading_text(f.battery_percent, frame.quality(f.battery_percent), 1, "%");
+  power_node(frame, {left, ac}, Message::shore_power, watts(f.shore_w), s.red);
+  power_node(frame, {middle, ac}, Message::inverter, watts(f.inverter_w), s.blue);
+  power_node(frame, {right, ac}, Message::ac_load, watts(f.ac_load_w), s.green);
+  power_node(frame, {left, dc}, Message::battery, charge, s.blue, watts(f.battery_w));
+  power_node(frame, {middle, dc}, Message::dc_load, watts(f.dc_load_w), s.green);
+  power_node(frame, {right, dc}, Message::solar_power, watts(f.solar_w), s.amber);
+  frame.readout(frame.tr(Message::power_readout, {charge, watts(f.solar_w), watts(f.shore_w)}));
 }
 
 } // namespace uwd

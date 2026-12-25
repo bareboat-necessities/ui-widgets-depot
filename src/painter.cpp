@@ -1,5 +1,7 @@
 #include "uwd/painter.hpp"
 
+#include "shaping.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -125,13 +127,13 @@ void Painter::arrow(Point origin, float bearing, float length, Color color) {
 }
 
 float Painter::measure(std::string_view text, float size, bool bold) const {
-  return text_width(*font_, bold ? font_->bold : font_->regular, text, size * font_scale_);
+  return text_width(*font_, bold ? font_->bold : font_->regular, text, size * font_scale_, language_);
 }
 
 void Painter::text(std::string_view text, Point at, float size, Color color, Align align, bool bold, float max_width) {
   const auto& face = bold ? font_->bold : font_->regular;
   size *= font_scale_;
-  float width = text_width(*font_, face, text, size);
+  float width = text_width(*font_, face, text, size, language_);
   if (!(width > 0)) return;
   if (max_width > 0 && width > max_width) {
     size *= max_width / width;
@@ -142,8 +144,8 @@ void Painter::text(std::string_view text, Point at, float size, Color color, Ali
   auto pen = map({at.x, at.y + face.cap_height * size / 2});
   pen.y = std::round(pen.y); // Keeps horizontal stems crisp.
   const float scale = size * transform_.scale / font_->em;
-  while (!text.empty()) {
-    const auto& glyph = face.find(next_character(text));
+  detail::for_each_character(text, right_to_left(language_), [&](char32_t code) {
+    const auto& glyph = face.find(code, language_);
     if (glyph.width > 0) {
       const float x = pen.x + glyph.left * scale, y = pen.y + glyph.top * scale;
       add({{x, y, x + static_cast<float>(glyph.width) * scale, y + static_cast<float>(glyph.height) * scale},
@@ -152,7 +154,7 @@ void Painter::text(std::string_view text, Point at, float size, Color color, Ali
            color, {}, Primitive::glyph});
     }
     pen.x += glyph.advance * scale;
-  }
+  });
 }
 
 Painter::Clip::Clip(Painter& painter, Rect area) : painter_(painter), previous_(painter.clip_) {

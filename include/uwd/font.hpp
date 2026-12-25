@@ -1,5 +1,7 @@
 #pragma once
 
+#include "uwd/language.hpp"
+
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -17,8 +19,10 @@ struct Glyph {
 struct FontFace {
   std::span<const Glyph> glyphs; // Sorted by code.
   float cap_height;              // In ems.
+  // Shapes for Japanese text that differ from the Chinese ones above. Sorted by code.
+  std::span<const Glyph> japanese = {};
   // The replacement for an unknown character is '?'.
-  const Glyph& find(char32_t code) const;
+  const Glyph& find(char32_t code, Language language = Language::en) const;
 };
 
 // One distance field for every size. 0.5 is the outline and the full range
@@ -30,13 +34,16 @@ struct FontAtlas {
   FontFace regular, bold;
 };
 
-// Montserrat Medium and Bold with Latin-1 and common punctuation, stored in
-// read-only program memory.
+// Montserrat Medium and Bold, with Noto Sans for the scripts it lacks, stored
+// in read-only program memory. It covers the alphabets of every Language. Of
+// the Chinese, Japanese and Korean characters it has only those of the
+// instruments' own texts, and kana. tools/bake_font.py can add more.
 const FontAtlas& default_font();
 
 // Decodes one character and advances. Malformed input yields U+FFFD.
 char32_t next_character(std::string_view& text);
 
-float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size);
+float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size,
+                 Language language = Language::en);
 
 } // namespace uwd

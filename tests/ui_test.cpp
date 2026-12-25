@@ -437,8 +437,9 @@ void themes() {
 
 #ifdef UWD_TEST_DEMO
 // Every instrument at once: once buffers have grown, neither new data nor drawing allocates.
-void steady_state_does_not_allocate() {
+void steady_state_does_not_allocate(Language language) {
   Ui ui;
+  ui.set_language(language);
   ui.set_viewport(1024, 600);
   auto now = ReadingClock::now();
   Demo demo(ui, now, std::chrono::sys_days(std::chrono::year(2026) / 6 / 24));
@@ -475,7 +476,8 @@ int main() {
   pages();
   themes();
 #ifdef UWD_TEST_DEMO
-  steady_state_does_not_allocate();
+  steady_state_does_not_allocate(Language::en);
+  steady_state_does_not_allocate(Language::ar);
 #endif
   return test::result();
 }

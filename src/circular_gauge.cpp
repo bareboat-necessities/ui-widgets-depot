@@ -65,7 +65,7 @@ std::optional<double> CircularGauge::displayed_value() const {
   return reading_.value && !style_.show_unclamped_readout ? value_ : reading_.value;
 }
 
-void CircularGauge::set_title(std::string title) {
+void CircularGauge::set_title(Label title) {
   title_ = std::move(title);
   invalidate();
 }
@@ -153,7 +153,7 @@ void CircularGauge::draw_scale(Frame& frame) const {
     p.text(label, polar({}, radius * style_.label_radius, std::lerp(style_.start_bearing, style_.end_bearing, static_cast<float>(share))),
            8.5f, theme.text, Align::center, true, 46);
   }
-  p.text(title_, {0, radius * style_.title_offset}, 8.5f, theme.muted, Align::center, false, 110);
+  p.text(title_.in(frame.language()), {0, radius * style_.title_offset}, 8.5f, theme.muted, Align::center, false, 110);
   p.text(unit_, {0, radius * style_.unit_offset}, 8.5f, theme.muted, Align::center, false, 110);
 }
 
@@ -180,21 +180,21 @@ void CircularGauge::draw(Frame& frame) {
     p.disc({}, radius * style_.hub_radius, theme.text);
   }
   if (status != DataQuality::valid && status != readout_status) {
-    p.text(Text("DIRECTION ").add(quality_text(status)), {0, -36}, 9, quality_color(theme, status),
+    p.text(frame.tr(Message::direction_status, {frame.quality_text(status)}), {0, -36}, 9, quality_color(theme, status),
            Align::center, false, 130);
   }
 
   auto readout = readout_text(frame, readout_status);
-  if (readout.empty()) readout.add(quality_text(readout_status));
+  if (readout.empty()) readout.add(frame.quality_text(readout_status));
   const Color ink = readout_status == DataQuality::valid && limited ? theme.amber : quality_color(theme, readout_status);
   p.text(readout, {0, radius * style_.value_offset}, 18, ink, Align::center, true, radius * style_.value_width);
-  const char* flag = has_indicator(readout_status) || readout_status == DataQuality::stale
-      ? (readout_status != DataQuality::valid ? quality_text(readout_status)
-         : limited ? (*reading_.value < low_ ? "LOW" : "HIGH") : "") : "";
+  std::string_view flag;
+  if (readout_status == DataQuality::estimated || readout_status == DataQuality::stale) flag = frame.quality_text(readout_status);
+  else if (readout_status == DataQuality::valid && limited) flag = frame.tr(*reading_.value < low_ ? Message::low : Message::high);
   p.text(flag, {0, radius * 0.80f}, 8.5f, ink, Align::center, true, 60);
   p.set_transform(outside);
 
-  if (*flag) readout.add(" ").add(flag);
+  if (!flag.empty()) readout.add(" ").add(flag);
   frame.readout(readout);
 }
 

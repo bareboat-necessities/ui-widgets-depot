@@ -7,6 +7,7 @@
 #include "uwd/vulkan_renderer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -352,6 +353,7 @@ void compare(const Gpu& gpu) {
   const auto loading = renderer.memory_usage();
   std::uint32_t frame = 0;
   for (int theme = 0; theme < 3; ++theme) {
+    ui.set_language(std::array{uwd::Language::en, uwd::Language::ar, uwd::Language::ja}[static_cast<std::size_t>(theme)]);
     for (std::size_t page = 0; page < 5; ++page) {
       demo.pages().set_page(page, false);
       ui.update(now += Demo::interval);

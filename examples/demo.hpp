@@ -49,4 +49,5 @@ private:
   uwd::EnvironmentalGauge *depth_{}, *sea_{}, *tide_{};
   uwd::EnvironmentalChart *wind_history_{}, *pressure_{}, *depth_history_{}, *tide_history_{};
   uwd::CurrentGauge* current_{};
+  uwd::SolarEventsGauge* sun_{};
 };

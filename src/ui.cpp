@@ -25,6 +25,12 @@ void Ui::set_theme(const Theme& theme) {
   invalidate();
 }
 
+void Ui::set_language(Language language) {
+  if (language == language_ || static_cast<std::size_t>(language) >= language_count) return;
+  language_ = language;
+  invalidate();
+}
+
 void Ui::set_background_visible(bool visible) {
   background_ = visible;
   invalidate();
@@ -45,6 +51,7 @@ bool Ui::update(TimePoint now) {
   list_.begin(static_cast<int>(std::lround(bounds().width * pixel_ratio_)),
               static_cast<int>(std::lround(bounds().height * pixel_ratio_)));
   Painter paint(list_, *root_theme_->font, root_theme_->font_scale);
+  paint.set_language(language_);
   paint.push({}, pixel_ratio_);
   Frame frame{paint, *root_theme_, now, *this};
   if (background_) paint.box(bounds(), 0, root_theme_->background);

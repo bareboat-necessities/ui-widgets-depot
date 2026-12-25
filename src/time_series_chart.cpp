@@ -53,7 +53,7 @@ Text relative_label(double seconds) {
   return (seconds < 1 ? number(seconds, 2) : seconds < 10 ? rounded(seconds) : number(seconds)).add(" s");
 }
 
-Text local_label(Ticks time, bool day, bool precise) {
+Text local_label(Language language, Ticks time, bool day, bool precise) {
   const auto seconds = static_cast<std::time_t>(time / 1000000000 - (time % 1000000000 < 0 ? 1 : 0));
   std::tm local{};
 #ifdef _WIN32
@@ -61,24 +61,22 @@ Text local_label(Ticks time, bool day, bool precise) {
 #else
   if (!localtime_r(&seconds, &local)) return "—";
 #endif
-  static constexpr const char* months[]{"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
   Text text;
-  if (day || precise) text.add(months[std::clamp(local.tm_mon, 0, 11)]).add(" ").add_padded(local.tm_mday, 2).add(" ");
+  if (day || precise) text.add(short_date(language, local.tm_mon + 1, local.tm_mday)).add(" ");
   text.add_padded(local.tm_hour, 2).add(":").add_padded(local.tm_min, 2);
   if (precise) text.add(":").add_padded(local.tm_sec, 2);
   return text;
 }
 
-const char* event_text(Chart::EventKind kind) {
+std::optional<Message> event_text(Chart::EventKind kind) {
   switch (kind) {
-    case Chart::EventKind::high_tide: return "HIGH";
-    case Chart::EventKind::low_tide: return "LOW";
-    case Chart::EventKind::current_maximum: return "MAX";
-    case Chart::EventKind::current_minimum: return "MIN";
-    case Chart::EventKind::slack_water: return "SLACK";
+    case Chart::EventKind::high_tide: return Message::high_tide;
+    case Chart::EventKind::low_tide: return Message::low_tide;
+    case Chart::EventKind::current_maximum: return Message::current_maximum;
+    case Chart::EventKind::current_minimum: return Message::current_minimum;
+    case Chart::EventKind::slack_water: return Message::slack_water;
   }
-  return nullptr;
+  return std::nullopt;
 }
 
 } // namespace
@@ -289,7 +287,7 @@ void TimeSeriesChart::clear_vertical_range() {
   invalidate();
 }
 
-void TimeSeriesChart::set_axis_reference(std::string reference) {
+void TimeSeriesChart::set_axis_reference(Label reference) {
   reference_ = std::move(reference);
   invalidate();
 }
@@ -702,10 +700,10 @@ TimePoint TimeSeriesChart::received(const Sample& sample) const {
   return received_ < TimePoint::min() + lag ? TimePoint::min() : received_ - lag;
 }
 
-Text TimeSeriesChart::time_label(Ticks now, double offset, bool precise) const {
+Text TimeSeriesChart::time_label(const Frame& frame, Ticks now, double offset, bool precise) const {
   if (domain_ == Domain::absolute && (future_window_ > Seconds::zero() || precise))
-    return local_label(shifted(now, offset), full_span() * view_scale_ >= 86400, precise);
-  if (offset == 0) return "NOW";
+    return local_label(frame.language(), shifted(now, offset), full_span() * view_scale_ >= 86400, precise);
+  if (offset == 0) return frame.tr(Message::now);
   return Text(offset < 0 ? "−" : "+").add(relative_label(std::abs(offset)));
 }
 
@@ -820,6 +818,7 @@ void TimeSeriesChart::draw_axis(Frame& frame, const Plot& plot, const Forecast* 
   const float right = plot.right, bottom = plot.bottom, middle = (left + right) / 2;
   const bool with_future = future_window_ > Seconds::zero();
   const float now_x = plot.x(0);
+  const auto reference = reference_.in(frame.language());
   if (with_future && plot.view.last > 0)
     p.box({now_x, top, right - now_x, bottom - top}, 0, s.forecast.with_opacity(s.forecast_opacity));
   for (int i = 0; i < 3; ++i) {
@@ -828,23 +827,25 @@ void TimeSeriesChart::draw_axis(Frame& frame, const Plot& plot, const Forecast* 
     p.line({left, y}, {right, y}, value == 0 ? 1.4f : 1.0f, value == 0 ? s.tick : s.border);
     p.text(number(value, options_.decimals).add(options_.unit), {left - 7, y}, 10.5f, s.muted, Align::right, false, 54);
   }
-  p.text(time_label(plot.now, plot.view.first, false), {left, bottom + 16}, 10.5f, s.muted, Align::left);
-  p.text(time_label(plot.now, plot.view.last, false), {right, bottom + 16}, 10.5f, s.muted, Align::right);
+  p.text(time_label(frame, plot.now, plot.view.first, false), {left, bottom + 16}, 10.5f, s.muted, Align::left);
+  p.text(time_label(frame, plot.now, plot.view.last, false), {right, bottom + 16}, 10.5f, s.muted, Align::right);
   if (!with_future) {
-    p.text(time_label(plot.now, std::midpoint(plot.view.first, plot.view.last), false), {middle, bottom + 16}, 10.5f, s.muted);
-    p.text(reference_, {middle, bottom + 31}, 9.5f, s.muted);
+    p.text(time_label(frame, plot.now, std::midpoint(plot.view.first, plot.view.last), false), {middle, bottom + 16}, 10.5f, s.muted);
+    p.text(reference, {middle, bottom + 31}, 9.5f, s.muted, Align::center, false, right - left);
     return;
   }
   if (plot.view.first <= 0 && plot.view.last >= 0) {
     p.line({now_x, top}, {now_x, bottom}, 1.3f, s.tick);
     // Between the times at both ends of the axis.
-    p.text("NOW", {std::clamp(now_x, left + 12, right - 12), bottom + 6}, 8, s.text, Align::center, true);
+    const auto now = frame.tr(Message::now);
+    const float half = p.measure(now, 8, true) / 2;
+    p.text(now, {std::clamp(now_x, left + half, right - half), bottom + 6}, 8, s.text, Align::center, true);
   }
-  const char* legend = "NO FORECAST";
-  if (forecast_active) legend = "MEASURED / FORECAST (DASHED)";
-  else if (forecast && forecast->has_content) legend = "FORECAST EXPIRED";
-  else if (!forecast && !forecasts_.empty()) legend = "FORECAST NOT YET VALID";
-  p.text(Text(reference_).add(reference_.empty() ? "" : " · ").add(legend), {middle, bottom + 31}, 9.5f, s.muted, Align::center,
+  auto legend = Message::no_forecast;
+  if (forecast_active) legend = Message::measured_and_forecast;
+  else if (forecast && forecast->has_content) legend = Message::forecast_expired;
+  else if (!forecast && !forecasts_.empty()) legend = Message::forecast_not_yet_valid;
+  p.text(Text(reference).add(reference.empty() ? "" : " · ").add(frame.tr(legend)), {middle, bottom + 31}, 9.5f, s.muted, Align::center,
          false, right - left);
 }
 
@@ -865,7 +866,7 @@ void TimeSeriesChart::draw_events(Frame& frame, const Plot& plot, const Forecast
     const bool peak = event.kind == EventKind::high_tide || event.kind == EventKind::current_maximum;
     float& previous = peak ? last_peak : last_trough;
     if (x - previous < 52) continue;
-    p.text(event_text(event.kind), {std::clamp(x, left + 24, right - 24), y < top + 17 ? y + 10 : y - 9}, 9, s.text,
+    p.text(frame.tr(*event_text(event.kind)), {std::clamp(x, left + 24, right - 24), y < top + 17 ? y + 10 : y - 9}, 9, s.text,
            Align::center, true, 45);
     previous = x;
   }
@@ -928,9 +929,10 @@ void TimeSeriesChart::draw_content(Frame& frame) {
   auto status = latest ? latest->quality : DataQuality::unavailable;
   if (value && clock_mode_ == ClockMode::live && following_clock())
     status = frame.quality(Reading<double>{value, received(*latest), status});
-  Text readout(value ? "" : quality_text(status));
-  if (value) readout.add_number(*value, options_.decimals).add(options_.unit).add(status_suffix(status));
-  if (value && fixed_range_ && (*value < fixed_range_->first || *value > fixed_range_->second)) readout.add(" LIMIT");
+  Text readout(value ? "" : frame.quality_text(status));
+  if (value) readout.add_number(*value, options_.decimals).add(options_.unit).add(frame.status_suffix(status));
+  if (value && fixed_range_ && (*value < fixed_range_->first || *value > fixed_range_->second))
+    readout.add(" ").add(frame.tr(Message::limit));
 
   // Fit the axis to everything visible.
   const bool centred = options_.scale == Scale::symmetric_zero;
@@ -989,7 +991,7 @@ void TimeSeriesChart::draw_content(Frame& frame) {
   schedule(frame, plot, forecast, any);
 
   const bool renamed = !forecasts_.empty() && !options_.forecast_title.empty();
-  p.text(renamed ? options_.forecast_title : options_.title, {16, 22}, 14, s.text, Align::left, true, 232);
+  p.text((renamed ? options_.forecast_title : options_.title).in(frame.language()), {16, 22}, 14, s.text, Align::left, true, 232);
   p.text(readout, {canvas().x - 16, 22}, 17, status == DataQuality::valid ? accent : quality_color(s, status), Align::right, true, 140);
   p.box({left, top, right - left, bottom - top}, 4, s.face.with_opacity(0.42f));
   for (int i = 0; i <= 4; ++i) {
@@ -998,7 +1000,7 @@ void TimeSeriesChart::draw_content(Frame& frame) {
   }
   draw_axis(frame, plot, forecast, active(forecast, now));
   if (!any) {
-    p.text("NO DATA", {(left + right) / 2, (top + bottom) / 2}, 12, s.muted, Align::center, true);
+    p.text(frame.tr(Message::no_data), {(left + right) / 2, (top + bottom) / 2}, 12, s.muted, Align::center, true, right - left);
     frame.readout(readout);
     return;
   }
@@ -1014,10 +1016,10 @@ void TimeSeriesChart::draw_content(Frame& frame) {
     p.line({plot.x(offset), top}, {plot.x(offset), bottom}, 1, s.muted);
     if (const auto item = inspect(shifted(now, offset), now)) {
       const auto time = std::visit([](auto at) { return ticks(at); }, item->time);
-      const char* source = item->predicted ? (item->interpolated ? "FORECAST INTERPOLATED" : "FORECAST")
-          : item->quality == DataQuality::estimated ? "ESTIMATED" : "MEASURED";
-      readout = Text(source).add(" · ").add(domain_ == Domain::absolute ? time_label(time, 0, true)
-          : time_label(now, elapsed(time, now), false));
+      const auto source = item->predicted ? (item->interpolated ? Message::forecast_interpolated : Message::forecast)
+          : item->quality == DataQuality::estimated ? Message::estimated : Message::measured;
+      readout = Text(frame.tr(source)).add(" · ").add(domain_ == Domain::absolute ? time_label(frame, time, 0, true)
+          : time_label(frame, now, elapsed(time, now), false));
       readout.add(" · ").add_number(item->value, options_.decimals).add(options_.unit);
       const double at = elapsed(time, now);
       if (at >= view.first && at <= view.last) // The nearest sample may lie outside.
