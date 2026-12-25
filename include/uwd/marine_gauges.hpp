@@ -76,7 +76,7 @@ public:
 };
 
 struct TankLevel {
-  std::string name;
+  Label name;
   std::optional<double> percent;
   Ink color = &Theme::blue;
 };
@@ -84,7 +84,7 @@ struct TankLevel {
 class TankLevelsGauge final : public MarineGauge {
 public:
   struct TankReading {
-    std::string name;
+    Label name;
     Reading<double> percent;
     Ink color = &Theme::blue;
   };
@@ -110,7 +110,7 @@ public:
 
 protected:
   Text format_major_label(int index, double value) const override;
-  Text format_value(double value) const override;
+  Text readout_text(const Frame& frame, DataQuality quality) const override;
   bool accepts_value(double value) const override;
 
 private:

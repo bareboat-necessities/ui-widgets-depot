@@ -1,6 +1,6 @@
 # ui-widgets-depot
 
-Touch-friendly marine instruments in C++20 for applications that draw with Vulkan and SDL2, such as the BBN chartplotter. It offers the instruments of [gtk-gauges](https://github.com/bareboat-necessities/gtk-gauges) without GTK, in an LVGL-like style, and is meant for small boards like the Raspberry Pi. It builds for Linux and Windows on amd64 and arm64.
+Touch-friendly marine instruments in C++20 for applications that draw with Vulkan and SDL2, such as the BBN chartplotter. It offers the instruments of [gtk-gauges](https://github.com/bareboat-necessities/gtk-gauges) without GTK, in an LVGL-like style, and is meant for small boards like the Raspberry Pi. It speaks the 24 languages of the chartplotter, and builds for Linux and Windows on amd64 and arm64.
 
 | | |
 | --- | --- |
@@ -20,7 +20,7 @@ cmake --build build
 
 On Windows, install `sdl2`, `vulkan-headers` and `vulkan-loader` with vcpkg and pass its toolchain file to CMake.
 
-In the showcase, swipe to change pages. Long-press an instrument to switch between the dusk, day and night themes. `--fullscreen` and `--ui-scale 1.5` suit small screens.
+In the showcase, swipe to change pages. Long-press an instrument to switch between the dusk, day and night themes. `--fullscreen` and `--ui-scale 1.5` suit small screens. It starts in the system's language, and `--language ja` picks another.
 
 | Target | Contents | Needs |
 | --- | --- | --- |
@@ -96,28 +96,53 @@ Call `set_interaction_enabled(true)` on a chart to make it respond to touch: tap
 
 `ui.set_theme()` takes `Theme::dusk()`, `Theme::day()`, `Theme::night()` or your own colors.
 
+## Languages
+
+| | |
+| --- | --- |
+| ![Weather page in Arabic](docs/weather-dusk-ar.png) | ![Vessel page in Japanese](docs/vessel-dusk-ja.png) |
+
+The instruments show their own texts in Arabic, Chinese (simplified), Czech, Dutch, English, Finnish, French, German, Greek, Hungarian, Italian, Japanese, Korean, Norwegian, Persian, Polish, Portuguese, Romanian, Russian, Serbian (Cyrillic), Spanish, Swedish, Turkish and Ukrainian. English is the default. The language can change at any time:
+
+```cpp
+if (const auto language = uwd::find_language("pt-BR")) ui.set_language(*language);  // Also "pt" or "pt_BR.UTF-8".
+```
+
+Texts that you pass in are shown as they are. Where a setter takes a `Label`, you can pass a `Message` in place of your own text, and it follows the language:
+
+```cpp
+tanks.set_tanks({{uwd::Message::fuel, 72}, {uwd::Message::fresh_water, 58}, {"Bilge", 3}});
+clock.set_time(seconds_since_midnight, uwd::short_date(ui.language(), 6, 24));  // "Jun 24", "24 июн.", "6月24日"
+```
+
+- As in the chartplotter, numbers keep the decimal point and units keep their international symbols, such as `kn`, `hPa` and `min`.
+- Arabic and Persian text is joined and reads from right to left. The layout is not mirrored, so port stays on the left.
+- Long names shrink to fit their place.
+- The font has the complete alphabets of these languages and Japanese kana. It has only the Chinese characters and Korean syllables that the instruments use themselves. For your own texts, add more with `tools/bake_font.py --text FILE`. An unknown character shows as `?`.
+- Native speakers have not reviewed the translations yet. Corrections to [`src/messages.inc`](src/messages.inc) are welcome.
+
 ## Cost
 
 The five showcase pages at 1024×600, 31 instruments in all:
 
 | | |
 | --- | --- |
-| Heap for all instruments, history and the draw list | 165 KiB |
-| Vulkan memory, including the font | 323 KiB with two frames in flight |
+| Heap for all instruments, history and the draw list | 171 KiB |
+| Vulkan memory, including the font | 2.0 MiB with two frames in flight |
 | Draw calls for a page | 1 |
 | CPU time to record a page | 0.02 to 0.09 ms |
 | Heap allocations per frame once running | None, which a test enforces |
 
 These come from an x86-64 machine with a software Vulkan driver. **It has not been measured on a Raspberry Pi yet.** Run `./build/benchmark` there for CPU time and heap. Chart history takes 16 bytes per sample.
 
-Every shape is one quad whose edges the fragment shader smooths, so the widgets look the same with or without multisampling. The font is a 236 KiB distance field compiled into the program that stays sharp at any size.
+Every shape is one quad whose edges the fragment shader smooths, so the widgets look the same with or without multisampling. The font is a distance field that stays sharp at any size. With the characters of all languages it takes 1.9 MiB in the program and again in Vulkan memory.
 
 ## Differences from gtk-gauges
 
 - The namespace is `uwd`. Class and setter names are mostly unchanged.
 - Widgets belong to a `Ui` or `Container` and are made with `add<T>()`.
 - `Theme` replaces `GaugeTheme`, and there is no `RefreshScheduler`: the application's loop does that work.
-- The built-in font covers Latin-1 and common symbols. Other characters show as `?`, and there is no text shaping.
+- The font is built in. It has the scripts of the [languages](#languages) above and no others.
 - Screen readers get no information. `Widget::readout()` returns the text an application could pass on.
 
 ## Development
@@ -125,11 +150,12 @@ Every shape is one quad whose edges the fragment shader smooths, so the widgets 
 ```sh
 ctest --test-dir build --output-on-failure
 ./build/snapshot some-directory      # Every page as a PNG, without a GPU.
+./build/snapshot some-directory ar   # The same in Arabic.
 python3 tools/compile_shaders.py     # After changing shaders/.
 ```
 
-The tests compare Vulkan's output with the software renderer and run the validation layer when it is installed. `tools/bake_font.py` regenerates the font.
+The tests compare Vulkan's output with the software renderer and run the validation layer when it is installed. `tools/bake_font.py` regenerates the font, which is needed when a translation uses a new Chinese, Japanese or Korean character. A test reports missing ones.
 
 ## Licence
 
-[MIT](LICENSE). The font data comes from [Montserrat](https://github.com/JulietaUla/Montserrat) under the [SIL Open Font License](third_party/montserrat/OFL.txt).
+[MIT](LICENSE). The font data comes from [Montserrat](https://github.com/JulietaUla/Montserrat) and [Noto Sans](https://github.com/notofonts) under the SIL Open Font License, with the copyright notices of [Montserrat](third_party/montserrat/OFL.txt) and [Noto](third_party/noto/OFL.txt).

@@ -51,7 +51,7 @@ public:
   std::optional<double> displayed_value() const;
   double value() const { return value_; }
 
-  void set_title(std::string title);
+  void set_title(Label title);
   void set_unit(std::string unit);
   void set_major_labels(std::vector<std::string> labels);
   void set_zones(std::vector<Zone> zones);
@@ -77,7 +77,8 @@ private:
 
   double low_ = 0, high_ = 100, value_ = 0;
   Reading<double> reading_;
-  std::string title_, unit_;
+  Label title_;
+  std::string unit_;
   std::vector<std::string> major_labels_;
   std::vector<Zone> zones_;
   Style style_;

@@ -76,15 +76,17 @@ bool write_png(const std::string& path, const std::vector<std::uint8_t>& pixels,
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s DIRECTORY [WIDTH HEIGHT [PIXEL_RATIO]] [day|dusk|night]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s DIRECTORY [WIDTH HEIGHT [PIXEL_RATIO]] [day|dusk|night] [LANGUAGE]\n", argv[0]);
     return 2;
   }
   const std::string directory = argv[1];
   std::array<float, 3> size{1024, 600, 1};
   std::string theme = "dusk";
+  auto language = uwd::Language::en;
   std::size_t numbers = 0;
   for (int i = 2; i < argc; ++i) {
     if (const float value = std::strtof(argv[i], nullptr); value > 0 && numbers < size.size()) size[numbers++] = value;
+    else if (const auto found = uwd::find_language(argv[i])) language = *found;
     else theme = argv[i];
   }
 
@@ -93,6 +95,7 @@ int main(int argc, char** argv) {
   uwd::Ui ui;
   ui.set_viewport(size[0], size[1], size[2]);
   ui.set_theme(theme == "day" ? uwd::Theme::day() : theme == "night" ? uwd::Theme::night() : uwd::Theme::dusk());
+  ui.set_language(language);
   const auto now = uwd::ReadingClock::now();
   Demo demo(ui, now, Demo::WallTime(std::chrono::sys_days(std::chrono::year(2026) / 6 / 24) + std::chrono::hours(10)));
   static constexpr std::array names{"wind", "vessel", "motion", "weather", "water"};
@@ -102,7 +105,8 @@ int main(int argc, char** argv) {
     const auto& list = ui.draw_list();
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(list.width()) * static_cast<std::size_t>(list.height()) * 4);
     uwd::render_software(list, uwd::default_font(), {pixels.data(), list.width(), list.height(), static_cast<std::size_t>(list.width()) * 4});
-    const std::string path = directory + "/" + names[page] + "-" + theme + ".png";
+    const std::string path = directory + "/" + names[page] + "-" + theme +
+        (language == uwd::Language::en ? "" : "-" + std::string(uwd::language_code(language))) + ".png";
     if (!write_png(path, pixels, list.width(), list.height())) {
       std::fprintf(stderr, "cannot write %s\n", path.c_str());
       return 1;

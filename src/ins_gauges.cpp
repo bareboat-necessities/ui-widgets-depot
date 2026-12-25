@@ -14,11 +14,11 @@ TimeSeriesChart::Options motion_options(MotionChart::Motion motion) {
   using Scale = TimeSeriesChart::Scale;
   switch (motion) {
     case MotionChart::Motion::heave: break;
-    case MotionChart::Motion::yaw: return {"YAW · CONTINUOUS", "°", 5, 1, Scale::continuous_degrees, &Theme::amber};
-    case MotionChart::Motion::sway: return {"SWAY", " m", 0.1, 2, Scale::symmetric_zero, &Theme::green};
-    case MotionChart::Motion::surge: return {"SURGE", " m", 0.1, 2, Scale::symmetric_zero};
+    case MotionChart::Motion::yaw: return {Message::yaw_continuous, "°", 5, 1, Scale::continuous_degrees, &Theme::amber};
+    case MotionChart::Motion::sway: return {Message::sway, " m", 0.1, 2, Scale::symmetric_zero, &Theme::green};
+    case MotionChart::Motion::surge: return {Message::surge, " m", 0.1, 2, Scale::symmetric_zero};
   }
-  return {"HEAVE", " m", 0.1, 2, Scale::symmetric_zero};
+  return {Message::heave, " m", 0.1, 2, Scale::symmetric_zero};
 }
 
 } // namespace
@@ -85,7 +85,7 @@ void ArtificialHorizonGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
   constexpr auto center = horizon_center;
-  p.text("ARTIFICIAL HORIZON", {16, 24}, 14, s.text, Align::left, true);
+  p.text(frame.tr(Message::artificial_horizon), {16, 24}, 14, s.text, Align::left, true, 288);
   p.disc(center, horizon_radius + 1, s.face, s.border, 1);
   const auto roll_status = frame.quality(reading_.roll_deg);
   const auto pitch_status = frame.quality(reading_.pitch_deg);
@@ -112,12 +112,16 @@ void ArtificialHorizonGauge::draw_content(Frame& frame) {
   p.line({100, 134}, {123, 134}, 2.8f, s.amber);
   p.line({147, 134}, {170, 134}, 2.8f, s.amber);
   p.disc(center, 3.2f, s.amber);
-  if (!valid) p.text("ATTITUDE —", {135, 156}, 11, s.muted);
+  if (!valid) p.text(Text(frame.tr(Message::attitude)).add(" —"), {135, 156}, 11, s.muted, Align::center, false, 130);
 
   const auto describe = [&](const Reading<double>& reading, DataQuality status, int decimals, const char* unit, bool limit) {
-    return reading_text(reading, status, decimals, unit).add(limit ? " LIMIT" : "");
+    auto text = frame.reading_text(reading, status, decimals, unit);
+    if (limit) text.add(" ").add(frame.tr(Message::limit));
+    return text;
   };
-  p.text("HEAVE", {264, 76}, 11, s.muted, Align::center, true);
+  const auto heave_name = frame.tr(Message::heave);
+  const bool wide = p.measure(heave_name, 11, true) > 58; // Clears the roll scale from above.
+  p.text(heave_name, {264, wide ? 63.0f : 76.0f}, 11, s.muted, Align::center, true, wide ? 86 : 0);
   const auto heave_text = describe(reading_.heave_m, heave_status, 2, " m", heave_limit);
   p.text(heave_text, {264, 103}, 18, heave_limit ? s.amber : quality_color(s, heave_status), Align::center, true, 90);
   p.line({264, 131}, {264, 192}, 4, s.border);
@@ -128,13 +132,17 @@ void ArtificialHorizonGauge::draw_content(Frame& frame) {
   }
   p.text(Text("±").add_number(scale_.heave_limit_m, scale_.heave_limit_m < 0.1 ? 3 : 2).add(" m"), {264, 206}, 10, s.muted);
 
-  p.text("ROLL", {22, 249}, 11, s.muted, Align::left, true);
+  const auto roll_name = frame.tr(Message::roll), pitch_name = frame.tr(Message::pitch);
   const auto roll_text = describe(reading_.roll_deg, roll_status, 1, "°", roll_limit);
-  p.text(roll_text, {136, 249}, 18, roll_limit ? s.amber : quality_color(s, roll_status), Align::right, true, 76);
-  p.text("PITCH", {176, 249}, 11, s.muted, Align::left, true);
   const auto pitch_text = describe(reading_.pitch_deg, pitch_status, 1, "°", pitch_limit);
-  p.text(pitch_text, {298, 249}, 18, pitch_limit ? s.amber : quality_color(s, pitch_status), Align::right, true, 76);
-  frame.readout(Text("Roll ").add(roll_text).add(", pitch ").add(pitch_text).add(", heave ").add(heave_text));
+  // Beside the values, or above them in languages with longer names.
+  const bool above = std::max(p.measure(roll_name, 11, true), p.measure(pitch_name, 11, true)) > 44;
+  const float name_y = above ? 238 : 249, value_y = above ? 255 : 249, value_width = above ? 114 : 76;
+  p.text(roll_name, {22, name_y}, 11, s.muted, Align::left, true, 114);
+  p.text(roll_text, {136, value_y}, 18, roll_limit ? s.amber : quality_color(s, roll_status), Align::right, true, value_width);
+  p.text(pitch_name, {176, name_y}, 11, s.muted, Align::left, true, 122);
+  p.text(pitch_text, {298, value_y}, 18, pitch_limit ? s.amber : quality_color(s, pitch_status), Align::right, true, value_width);
+  frame.readout(frame.tr(Message::attitude_readout, {roll_text, pitch_text, heave_text}));
 }
 
 void WaveDirectionGauge::set_direction_readings(Reading<double> from_deg, Reading<double> confidence) {
@@ -146,7 +154,7 @@ void WaveDirectionGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
   constexpr Point center{160, 134};
-  p.text("WAVE DIRECTION", {16, 24}, 14, s.text, Align::left, true);
+  p.text(frame.tr(Message::wave_direction), {16, 24}, 14, s.text, Align::left, true, 170);
   p.disc(center, 80, s.face, s.border, 1);
   for (const float radius : {26.0f, 52.0f}) p.ring(center, radius, 1.1f, s.border);
   p.line({88, 134}, {232, 134}, 1, s.border);
@@ -155,14 +163,14 @@ void WaveDirectionGauge::draw_content(Frame& frame) {
     const bool cardinal = bearing % 90 == 0;
     p.radial_tick(center, static_cast<float>(bearing), 75, cardinal ? 67.0f : 71.0f, cardinal ? 1.7f : 1.0f, s.tick);
   }
-  p.text("BOW", {160, 45}, 10, s.muted);
-  p.text("PORT", {58, 134}, 10, s.muted);
-  p.text("STBD", {262, 134}, 10, s.muted);
-  p.text("STERN", {160, 223}, 10, s.muted);
+  p.text(frame.tr(Message::bow), {160, 45}, 10, s.muted, Align::center, false, 100);
+  p.text(frame.tr(Message::port), {71, 134}, 10, s.muted, Align::right, false, 58);
+  p.text(frame.tr(Message::starboard), {249, 134}, 10, s.muted, Align::left, false, 58);
+  p.text(frame.tr(Message::stern), {160, 223}, 10, s.muted, Align::center, false, 100);
 
   const auto status = frame.quality(from_);
   const auto confidence_status = frame.quality(confidence_);
-  const auto confidence = Text("CONF ").add(reading_text(confidence_, confidence_status, 0, "%"));
+  const auto confidence = frame.tr(Message::confidence, {frame.reading_text(confidence_, confidence_status, 0, "%")});
   p.text(confidence, {304, 24}, 11,
          confidence_status == DataQuality::valid ? s.muted : quality_color(s, confidence_status), Align::right, false, 122);
   if (has_indicator(status)) p.arrow(center, static_cast<float>(*from_.value), 64, s.blue);
@@ -170,14 +178,15 @@ void WaveDirectionGauge::draw_content(Frame& frame) {
   p.triangle({160, 121}, {166.5f, 137}, {153.5f, 137}, s.text);
   p.box({153.5f, 134.5f, 13, 11}, 2, s.text);
 
-  static constexpr std::array sectors{"BOW", "STBD BOW", "STBD BEAM", "STBD QUARTER",
-                                      "STERN", "PORT QUARTER", "PORT BEAM", "PORT BOW"};
-  Text readout(quality_text(status));
-  if (from_.value) readout = number(static_cast<double>(std::lround(*from_.value) % 360)).add("° REL").add(status_suffix(status));
+  static constexpr std::array sectors{
+      Message::from_bow, Message::from_starboard_bow, Message::from_starboard_beam, Message::from_starboard_quarter,
+      Message::from_stern, Message::from_port_quarter, Message::from_port_beam, Message::from_port_bow};
+  Text readout(frame.quality_text(status));
+  if (from_.value)
+    readout = frame.tr(Message::relative_bearing, {number(static_cast<double>(std::lround(*from_.value) % 360))}).add(frame.status_suffix(status));
   p.text(readout, {16, 248}, 17, quality_color(s, status), Align::left, true, 142);
-  Text sector("FROM ");
-  sector.add(has_indicator(status) ? sectors[static_cast<std::size_t>((*from_.value + 22.5) / 45) % 8] : "—");
-  p.text(sector, {304, 248}, 12, s.blue, Align::right, true, 136);
+  if (has_indicator(status))
+    p.text(frame.tr(sectors[static_cast<std::size_t>((*from_.value + 22.5) / 45) % 8]), {304, 248}, 12, s.blue, Align::right, true, 136);
   frame.readout(readout.add(" ").add(confidence));
 }
 
@@ -191,9 +200,9 @@ void RateOfTurnGauge::draw_content(Frame& frame) {
   auto& p = frame.paint;
   const auto& s = frame.theme;
   constexpr Point hub{160, 170};
-  p.text("RATE OF TURN", {16, 24}, 14, s.text, Align::left, true);
-  p.text("PORT", {16, 56}, 12, s.port, Align::left, true);
-  p.text("STBD", {304, 56}, 12, s.starboard, Align::right, true);
+  p.text(frame.tr(Message::rate_of_turn), {16, 24}, 14, s.text, Align::left, true, 288);
+  p.text(frame.tr(Message::port), {16, 56}, 12, s.port, Align::left, true, 90);
+  p.text(frame.tr(Message::starboard), {304, 56}, 12, s.starboard, Align::right, true, 90);
 
   const auto status = frame.quality(rate_);
   const bool limited = rate_.value && std::abs(*rate_.value) > limit_;
@@ -214,12 +223,13 @@ void RateOfTurnGauge::draw_content(Frame& frame) {
   }
   if (has_indicator(status)) p.line(hub, polar(hub, 62, angle), 4, limited ? s.amber : s.blue);
   p.disc(hub, 7.5f, has_indicator(status) ? s.text : s.tick);
-  const auto readout = reading_text(rate_, status, 1, " °/min").add(limited ? " LIMIT" : "");
+  auto readout = frame.reading_text(rate_, status, 1, " °/min");
+  if (limited) readout.add(" ").add(frame.tr(Message::limit));
   p.text(readout, {160, 212}, 25, limited ? s.amber : quality_color(s, status), Align::center, true, 270);
   frame.readout(readout);
   if (has_indicator(status))
-    p.text(*rate_.value < -0.05 ? "TURNING PORT" : *rate_.value > 0.05 ? "TURNING STBD" : "STEADY",
-           {160, 244}, 11, s.muted, Align::center, true);
+    p.text(frame.tr(*rate_.value < -0.05 ? Message::turning_port : *rate_.value > 0.05 ? Message::turning_starboard : Message::steady),
+           {160, 244}, 11, s.muted, Align::center, true, 288);
 }
 
 MotionChart::MotionChart(Motion motion) : TimeSeriesChart(motion_options(motion)) {}

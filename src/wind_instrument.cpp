@@ -3,7 +3,7 @@
 namespace uwd {
 
 WindAngleGauge::WindAngleGauge() {
-  set_title("APP WIND");
+  set_title(Message::apparent_wind);
   set_unit("AWA");
   set_range(-180, 180);
   Style dial;
@@ -37,7 +37,7 @@ Text WindAngleGauge::readout_text(const Frame&, DataQuality) const {
 }
 
 WindSpeedGauge::WindSpeedGauge() {
-  set_title("WIND SPD");
+  set_title(Message::wind_speed);
   set_unit("kn");
   set_range(0, 40);
   Style dial;
@@ -95,8 +95,8 @@ void WindInstrumentPanel::draw(Frame& frame) {
   Container::draw(frame);
   const auto& angle = angle_.reading();
   const auto& speed = speed_.reading();
-  const auto text = Text("AWA ").add(reading_text(angle, frame.quality(angle), 0, "°"))
-      .add("   |   AWS ").add(reading_text(speed, frame.quality(speed), 1, " kn"));
+  const auto text = Text("AWA ").add(frame.reading_text(angle, frame.quality(angle), 0, "°"))
+      .add("   |   AWS ").add(frame.reading_text(speed, frame.quality(speed), 1, " kn"));
   const auto area = bounds().inset(8);
   const float strip = std::min(28.0f, area.height * 0.1f);
   frame.paint.text(text, {area.x + area.width / 2, area.bottom() - strip / 2}, strip * 0.55f, frame.theme.text,

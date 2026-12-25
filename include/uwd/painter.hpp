@@ -26,6 +26,9 @@ public:
   Transform push(Point origin, float scale);
   void set_transform(const Transform& transform) { transform_ = transform; }
   void set_font(const FontAtlas& font, float font_scale);
+  // Decides the direction of lines and the shapes of Chinese characters.
+  void set_language(Language language) { language_ = language; }
+  Language language() const { return language_; }
 
   void box(Rect area, float radius, Color fill, Color border = {}, float border_width = 0);
   // The lower part of a box, up to a level between 0 and 1, for tanks and bars.
@@ -70,6 +73,7 @@ private:
   DrawList& list_;
   const FontAtlas* font_;
   float font_scale_;
+  Language language_ = Language::en;
   Transform transform_;
   DrawCommand clip_{};
 };

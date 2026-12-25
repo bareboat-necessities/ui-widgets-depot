@@ -359,7 +359,21 @@ struct Options {
   long frames = 0; // Zero runs until the window closes.
   bool fullscreen = false;
   uwd::Theme theme;
+  std::optional<uwd::Language> language; // The system's when empty.
 };
+
+uwd::Language system_language() {
+  auto language = uwd::Language::en;
+  if (auto* locales = SDL_GetPreferredLocales()) {
+    for (const auto* locale = locales; locale->language; ++locale)
+      if (const auto found = uwd::find_language(locale->language)) {
+        language = *found;
+        break;
+      }
+    SDL_free(locales);
+  }
+  return language;
+}
 
 Options parse(int argc, char** argv) {
   Options options;
@@ -369,7 +383,10 @@ Options parse(int argc, char** argv) {
     else if (argument == "--day") options.theme = uwd::Theme::day();
     else if (argument == "--night") options.theme = uwd::Theme::night();
     else if (argument == "--ui-scale" && i + 1 < argc) options.ui_scale = std::strtof(argv[++i], nullptr);
-    else if (argument == "--frames" && i + 1 < argc) options.frames = std::strtol(argv[++i], nullptr, 10);
+    else if (argument == "--language" && i + 1 < argc) {
+      options.language = uwd::find_language(argv[++i]);
+      if (!options.language) throw std::runtime_error("unsupported language " + std::string(argv[i]));
+    } else if (argument == "--frames" && i + 1 < argc) options.frames = std::strtol(argv[++i], nullptr, 10);
     else throw std::runtime_error("unknown option " + std::string(argument));
   }
   return options;
@@ -386,6 +403,7 @@ void run(const Options& options) {
   Ui ui;
   Sdl2Input input(ui);
   ui.set_theme(options.theme);
+  ui.set_language(options.language.value_or(system_language()));
   const auto fit = [&] { input.fit_window(host.window(), static_cast<int>(host.extent().width), options.ui_scale); };
   fit();
   Demo demo(ui, ReadingClock::now(), std::chrono::system_clock::now());

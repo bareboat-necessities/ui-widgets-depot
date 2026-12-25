@@ -63,7 +63,8 @@ void Demo::add_vessel(Grid& page) {
   tanks_ = &add<TankLevelsGauge>(page, 1);
   power_ = &add<PowerFeedsGauge>(page, 1);
   clock_ = &add<ClockGauge>(page, 1);
-  tanks_->set_tanks({{"Fuel", 72, &Theme::amber}, {"Water", 58}, {"Grey", 34, &Theme::muted}, {"Black", 12, &Theme::muted}});
+  tanks_->set_tanks({{Message::fuel, 72, &Theme::amber}, {Message::fresh_water, 58},
+                    {Message::grey_water, 34, &Theme::muted}, {Message::black_water, 12, &Theme::muted}});
 }
 
 void Demo::add_motion(Grid& page) {
@@ -89,7 +90,7 @@ void Demo::add_weather(Grid& page) {
   solar_ = &add<EnvironmentalGauge>(page, 1, Metric::solar_radiation);
   pressure_ = &add<EnvironmentalChart>(page, 2, Metric::pressure);
   add<MoonPhaseGauge>(page, 1).set_phase(0.31);
-  add<SolarEventsGauge>(page, 1).set_events(5h + 47min, 20h + 29min, "24 JUN");
+  sun_ = &add<SolarEventsGauge>(page, 1);
 }
 
 void Demo::add_water(Grid& page) {
@@ -159,8 +160,10 @@ void Demo::update(TimePoint now) {
   heel_->set_angle_deg(14 + 4 * std::sin(t * 0.85));
   power_->set_feeds({.shore_w = 0, .solar_w = 412 + 20 * std::sin(t * 0.1), .ac_load_w = 260, .dc_load_w = 145,
                      .battery_percent = 78, .battery_w = 18, .inverter_w = 280});
+  const auto date = short_date(ui_.language(), 6, 24);
   clock_->set_time((std::chrono::hours(10) + std::chrono::minutes(9) + std::chrono::seconds(static_cast<long long>(t))) % std::chrono::hours(24),
-                   "24 JUN 2026");
+                   date);
+  sun_->set_events(5h + 47min, 20h + 29min, date);
 
   horizon_->set_attitude({9 * std::sin(0.85 * t + 0.9), 5.2 * std::cos(1.25 * t), heave_at(t)});
   turn_->set_rate_deg_per_min(64.8 * std::cos(0.20 * t));

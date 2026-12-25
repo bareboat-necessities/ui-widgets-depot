@@ -1,5 +1,6 @@
 #include "uwd/text.hpp"
 
+#include "shaping.hpp"
 #include "uwd/font.hpp"
 
 #include <algorithm>
@@ -21,14 +22,21 @@ static_assert(std::endian::native == std::endian::little, "The atlas is stored i
 const FontAtlas& default_font() {
   static const FontAtlas font{reinterpret_cast<const std::uint8_t*>(atlas_words), atlas_width, atlas_height,
                               atlas_em, atlas_spread,
-                              {regular_glyphs, regular_cap_height}, {bold_glyphs, bold_cap_height}};
+                              {regular_glyphs, regular_cap_height, regular_japanese},
+                              {bold_glyphs, bold_cap_height, bold_japanese}};
   return font;
 }
 
-const Glyph& FontFace::find(char32_t code) const {
-  const auto at = std::lower_bound(glyphs.begin(), glyphs.end(), code,
-                                   [](const Glyph& glyph, char32_t sought) { return glyph.code < sought; });
-  if (at != glyphs.end() && at->code == code) return *at;
+const Glyph& FontFace::find(char32_t code, Language language) const {
+  const auto search = [code](std::span<const Glyph> glyphs) {
+    const auto at = std::ranges::lower_bound(glyphs, code, {}, &Glyph::code);
+    return at != glyphs.end() && at->code == code ? &*at : nullptr;
+  };
+  // Most text is ASCII, and an atlas usually starts with all of it.
+  if (code >= U' ' && code - U' ' < glyphs.size() && glyphs[code - U' '].code == code) return glyphs[code - U' '];
+  if (language == Language::ja && code >= 0x2e80)
+    if (const auto* glyph = search(japanese)) return *glyph;
+  if (const auto* glyph = search(glyphs)) return *glyph;
   if (code == U'\u00a0') return find(U' ');
   static constexpr Glyph missing{};
   return code == U'?' ? missing : find(U'?');
@@ -52,7 +60,7 @@ char32_t next_character(std::string_view& text) {
 
 float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size) {
   float width = 0;
-  while (!text.empty()) width += face.find(next_character(text)).advance;
+  detail::for_each_character(text, false, [&](char32_t code) { width += face.find(code).advance; });
   return width * size / font.em;
 }
 

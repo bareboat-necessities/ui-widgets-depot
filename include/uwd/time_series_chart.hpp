@@ -86,14 +86,14 @@ public:
   };
 
   struct Options {
-    std::string title;
+    Label title;
     std::string unit;
     double minimum_half_range = 0.1;
     int decimals = 2;
     Scale scale = Scale::automatic;
     Ink accent = &Theme::blue;
     bool increasing_downward = false;
-    std::string forecast_title = {}; // Replaces the title once a forecast is set.
+    Label forecast_title = {}; // Replaces the title once a forecast is set.
   };
 
   explicit TimeSeriesChart(Options options);
@@ -121,7 +121,7 @@ public:
   void set_sample_capacity(std::size_t capacity); // 2 to 250,000. Each sample takes 16 bytes.
   bool set_vertical_range(double low, double high); // In display units.
   void clear_vertical_range();
-  void set_axis_reference(std::string reference);
+  void set_axis_reference(Label reference);
 
   // Live follows the clock. Manual holds the time given last. Replay seeks and runs at any rate.
   void set_clock_mode(ClockMode mode);
@@ -265,10 +265,10 @@ private:
   void draw_events(Frame& frame, const Plot& plot, const Forecast& forecast) const;
   void schedule(Frame& frame, const Plot& plot, const Forecast* forecast, bool visible) const;
   TimePoint received(const Sample& sample) const;
-  Text time_label(Ticks now, double offset, bool precise) const;
+  Text time_label(const Frame& frame, Ticks now, double offset, bool precise) const;
 
   Options options_;
-  std::string reference_;
+  Label reference_;
   Seconds window_{20}, future_window_{}, retention_{};
   std::size_t capacity_ = 12000;
   detail::Ring<Sample> samples_;

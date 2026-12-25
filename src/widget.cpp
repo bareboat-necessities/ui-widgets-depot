@@ -4,25 +4,26 @@
 
 namespace uwd {
 
-const char* quality_text(DataQuality quality) {
+std::string_view quality_text(DataQuality quality, Language language) {
   switch (quality) {
     case DataQuality::valid: return "";
-    case DataQuality::estimated: return "EST";
-    case DataQuality::stale: return "STALE";
+    case DataQuality::estimated: return translate(Message::estimated_short, language);
+    case DataQuality::stale: return translate(Message::stale, language);
     case DataQuality::unavailable: return "—";
     case DataQuality::invalid: break;
   }
-  return "INVALID";
+  return translate(Message::invalid, language);
 }
 
-const char* status_suffix(DataQuality quality) {
-  return quality == DataQuality::estimated ? " EST" : quality == DataQuality::stale ? " STALE" : "";
+Text status_suffix(DataQuality quality, Language language) {
+  if (quality != DataQuality::estimated && quality != DataQuality::stale) return {};
+  return Text(" ").add(quality_text(quality, language));
 }
 
-Text reading_text(const Reading<double>& reading, DataQuality status, int decimals, const char* unit) {
+Text reading_text(const Reading<double>& reading, DataQuality status, int decimals, std::string_view unit, Language language) {
   if (!reading.value || status == DataQuality::invalid || status == DataQuality::unavailable)
-    return quality_text(status);
-  return Text().add_number(*reading.value, decimals).add(unit).add(status_suffix(status));
+    return quality_text(status, language);
+  return Text().add_number(*reading.value, decimals).add(unit).add(status_suffix(status, language));
 }
 
 Color quality_color(const Theme& theme, DataQuality quality) {

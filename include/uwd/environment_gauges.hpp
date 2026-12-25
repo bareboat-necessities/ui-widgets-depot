@@ -33,7 +33,7 @@ private:
   EnvironmentalMetric metric_;
   EnvironmentalUnit unit_ = EnvironmentalUnit::native;
   Reading<double> reading_;
-  Text reference_;
+  Label reference_;
 };
 
 class EnvironmentalChart final : public TimeSeriesChart {

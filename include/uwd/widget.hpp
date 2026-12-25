@@ -48,6 +48,16 @@ struct Frame {
   void wake_at(TimePoint time) const;
   // A plain-text summary of what is shown, for accessibility and tests.
   void readout(std::string_view text) const;
+
+  // Texts in the language set with Ui::set_language().
+  Language language() const { return paint.language(); }
+  std::string_view tr(Message message) const { return translate(message, language()); }
+  Text tr(Message message, std::initializer_list<std::string_view> values) const { return translate(message, language(), values); }
+  std::string_view quality_text(DataQuality status) const { return uwd::quality_text(status, language()); }
+  Text status_suffix(DataQuality status) const { return uwd::status_suffix(status, language()); }
+  Text reading_text(const Reading<double>& reading, DataQuality status, int decimals, std::string_view unit) const {
+    return uwd::reading_text(reading, status, decimals, unit, language());
+  }
 };
 
 // Create, update and draw every widget of one tree on the same thread.

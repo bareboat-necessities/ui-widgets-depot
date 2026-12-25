@@ -52,6 +52,7 @@ jobs:
         run: |
           build/benchmark
           build/snapshot snapshots
+          for language in ar ja ru; do build/snapshot snapshots "$language"; done
       - uses: actions/upload-artifact@v4
         with:
           name: snapshots-${{ matrix.arch }}

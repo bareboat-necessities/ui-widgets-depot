@@ -1,103 +1,181 @@
 #!/usr/bin/env python3
-"""Bake two weights of a TrueType font into a signed distance field atlas.
+"""Bake two weights of several fonts into a signed distance field atlas.
 
-    python3 -m pip install pillow numpy scipy
-    python3 tools/bake_font.py Montserrat-Medium.ttf Montserrat-Bold.ttf src/font_data.inc
+    python3 -m pip install fonttools pillow numpy scipy
+    python3 tools/bake_font.py src/font_data.inc \\
+        --regular Montserrat-Medium.ttf NotoSans-Medium.ttf NotoSansArabic-Medium.ttf NotoSansCJK-Medium.ttc \\
+        --bold Montserrat-Bold.ttf NotoSans-Bold.ttf NotoSansArabic-Bold.ttf NotoSansCJK-Bold.ttc
 
-The library needs neither Python nor the font files. Run this only to change the
-face, its size or the character set.
+Each character comes from the first font that has it, except that Greek starts at
+the second, because Montserrat has only a few Greek letters for use as symbols.
+The library needs neither Python nor the font files. Run this after a translation
+in src/messages.inc uses a new Chinese, Japanese or Korean character, or to
+change the faces, their size or the character set. --text adds the characters of
+a file, such as one with the application's own Chinese texts.
 """
 import argparse
+import multiprocessing
+import pathlib
+import re
 
 import numpy as np
+from fontTools.ttLib import TTCollection, TTFont
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import distance_transform_edt
 
 EM = 26          # Atlas texels per em.
 SPREAD = 3       # Distance range on each side of an outline, in texels.
 OVERSAMPLE = 16  # Outline raster density for the distance transform.
-WIDTH = 512
+WIDTH = 1024
 
-CHARACTERS = (
-    [chr(c) for c in range(0x20, 0x7F)]
-    + [chr(c) for c in range(0xA1, 0x100) if c != 0xAD]
-    + list("–—‘’“”•…−≤≥")
-)
+JAPANESE, KOREAN, CHINESE = 0, 1, 2  # Faces of a Noto Sans CJK collection.
+DIGITS = ["0123456789", "٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹"]
+MESSAGES = pathlib.Path(__file__).resolve().parent.parent / "src" / "messages.inc"
 
 
-def bake(path, em):
-    font = ImageFont.truetype(path, em * OVERSAMPLE)
-    digits = [font.getlength(d) for d in "0123456789"]
-    tabular = max(digits)
-    glyphs = []
-    for character in CHARACTERS:
-        advance = font.getlength(character)
-        left, top, right, bottom = font.getbbox(character, anchor="ls")
-        shift = 0.0
-        if character in "0123456789":
+def span(first, last):
+    return {chr(c) for c in range(first, last + 1)}
+
+
+def alphabets():
+    characters = span(0x20, 0x7E) | span(0xA1, 0x17F) | set("–—‘’“”•…−≤≥ȘșȚțẞ") | set("".join(DIGITS))
+    characters |= span(0x400, 0x45F) | set("Ґґ")  # Cyrillic
+    characters |= span(0x384, 0x3CE) - {"\u038b", "\u038d", "\u03a2"}  # Greek
+    # Arabic letters in the joined forms that src/shaping.cpp chooses.
+    characters |= span(0xFE80, 0xFEFC) | span(0xFB56, 0xFB59) | span(0xFB7A, 0xFB7D) | span(0xFB8A, 0xFB8B)
+    characters |= span(0xFB8E, 0xFB95) | span(0xFBFC, 0xFBFF) | set("،؛؟٪ـ")
+    characters |= span(0x3041, 0x3096) | span(0x30A1, 0x30FC) | set("、。「」，")  # Kana
+    return characters - {"\xad"}
+
+
+def messages():
+    """The characters of each language in the catalogue, less the Arabic letters, which have joined forms."""
+    texts = {}
+    for text, language in re.findall(r'^  "(.*)", // (\w+)$', MESSAGES.read_text(encoding="utf-8"), re.MULTILINE):
+        texts.setdefault(language, set()).update(text)
+    return {language: {c for c in used if not "\u0600" <= c <= "\u06ff" and c != "\u200c"} for language, used in texts.items()}
+
+
+class Face:
+    """One weight, as a list of fonts to try in turn."""
+
+    def __init__(self, paths):
+        self.fonts = []  # (path, index in a collection, characters to glyph names)
+        for path in paths:
+            if path.endswith(".ttc"):
+                fonts = TTCollection(path).fonts
+                self.cjk = [(path, i, fonts[i].getBestCmap()) for i in (JAPANESE, KOREAN, CHINESE)]
+            else:
+                self.fonts.append((path, 0, TTFont(path).getBestCmap()))
+
+    def source(self, character):
+        greek = "\u0370" <= character <= "\u03ff"
+        for path, index, characters in self.fonts[1 if greek else 0:]:
+            if ord(character) in characters:
+                return path, index
+        kana, hangul = "\u3040" <= character <= "\u30ff", "\uac00" <= character <= "\ud7a3"
+        path, index, characters = self.cjk[JAPANESE if kana else KOREAN if hangul else CHINESE]
+        if ord(character) not in characters:
+            raise SystemExit(f"no font has U+{ord(character):04X} {character}")
+        return path, index
+
+    def differs_in_japanese(self, character):
+        japanese, chinese = self.cjk[JAPANESE][2], self.cjk[CHINESE][2]
+        return "\u2e80" <= character and ord(character) in japanese and japanese[ord(character)] != chinese.get(ord(character))
+
+
+opened = {}
+
+
+def bake(task):
+    path, index, character = task
+    if (path, index) not in opened:
+        # The basic layout leaves the joined forms of Arabic letters as they are.
+        opened[path, index] = ImageFont.truetype(path, EM * OVERSAMPLE, index, layout_engine=ImageFont.Layout.BASIC)
+    font = opened[path, index]
+    advance = font.getlength(character)
+    left, top, right, bottom = font.getbbox(character, anchor="ls")
+    shift = 0.0
+    for digits in DIGITS:
+        if character in digits:
             # Equal widths keep a changing readout from jittering.
+            tabular = max(font.getlength(d) for d in digits)
             shift, advance = (tabular - advance) / 2, tabular
-        if right <= left or bottom <= top:
-            glyphs.append((ord(character), None, 0, 0, advance / OVERSAMPLE))
-            continue
-        x0 = int(np.floor(left / OVERSAMPLE)) - SPREAD
-        y0 = int(np.floor(top / OVERSAMPLE)) - SPREAD
-        x1 = int(np.ceil(right / OVERSAMPLE)) + SPREAD
-        y1 = int(np.ceil(bottom / OVERSAMPLE)) + SPREAD
-        size = ((x1 - x0) * OVERSAMPLE, (y1 - y0) * OVERSAMPLE)
-        image = Image.new("L", size, 0)
-        ImageDraw.Draw(image).text((-x0 * OVERSAMPLE, -y0 * OVERSAMPLE), character, font=font, fill=255, anchor="ls")
-        inside = np.asarray(image) >= 128
-        distance = distance_transform_edt(inside) - distance_transform_edt(~inside)
-        # Average the four samples around each texel centre.
-        half = OVERSAMPLE // 2
-        rows, columns = np.arange(y1 - y0) * OVERSAMPLE + half, np.arange(x1 - x0) * OVERSAMPLE + half
-        centre = sum(distance[np.ix_(rows - j, columns - i)] for j in (0, 1) for i in (0, 1)) / 4 / OVERSAMPLE
-        field = np.clip(np.round((centre / (2 * SPREAD) + 0.5) * 255), 0, 255).astype(np.uint8)
-        glyphs.append((ord(character), field, x0 + shift / OVERSAMPLE, y0, advance / OVERSAMPLE))
-    cap = -font.getbbox("H", anchor="ls")[1] / OVERSAMPLE
-    return glyphs, cap
+    if right <= left or bottom <= top:
+        return ord(character), None, 0, 0, advance / OVERSAMPLE
+    x0 = int(np.floor(left / OVERSAMPLE)) - SPREAD
+    y0 = int(np.floor(top / OVERSAMPLE)) - SPREAD
+    x1 = int(np.ceil(right / OVERSAMPLE)) + SPREAD
+    y1 = int(np.ceil(bottom / OVERSAMPLE)) + SPREAD
+    size = ((x1 - x0) * OVERSAMPLE, (y1 - y0) * OVERSAMPLE)
+    image = Image.new("L", size, 0)
+    ImageDraw.Draw(image).text((-x0 * OVERSAMPLE, -y0 * OVERSAMPLE), character, font=font, fill=255, anchor="ls")
+    inside = np.asarray(image) >= 128
+    distance = distance_transform_edt(inside) - distance_transform_edt(~inside)
+    # Average the four samples around each texel centre.
+    half = OVERSAMPLE // 2
+    rows, columns = np.arange(y1 - y0) * OVERSAMPLE + half, np.arange(x1 - x0) * OVERSAMPLE + half
+    centre = sum(distance[np.ix_(rows - j, columns - i)] for j in (0, 1) for i in (0, 1)) / 4 / OVERSAMPLE
+    field = np.clip(np.round((centre / (2 * SPREAD) + 0.5) * 255), 0, 255).astype(np.uint8)
+    return ord(character), field, x0 + shift / OVERSAMPLE, y0, advance / OVERSAMPLE
 
 
-def pack(faces):
-    items = [(face, i) for face, (glyphs, _) in enumerate(faces) for i, g in enumerate(glyphs) if g[1] is not None]
-    items.sort(key=lambda item: -faces[item[0]][0][item[1]][1].shape[0])
+def cap_height(path):
+    font = ImageFont.truetype(path, EM * OVERSAMPLE, layout_engine=ImageFont.Layout.BASIC)
+    return -font.getbbox("H", anchor="ls")[1] / OVERSAMPLE
+
+
+def pack(tables):
+    items = [(table, i) for table, glyphs in enumerate(tables) for i, g in enumerate(glyphs) if g[1] is not None]
+    items.sort(key=lambda item: -tables[item[0]][item[1]][1].shape[0])
     places, x, y, row = {}, 0, 0, 0
-    for face, i in items:
-        height, width = faces[face][0][i][1].shape
+    for table, i in items:
+        height, width = tables[table][i][1].shape
         if x + width > WIDTH:
             x, y, row = 0, y + row, 0
-        places[face, i] = (x, y)
+        places[table, i] = (x, y)
         x, row = x + width, max(row, height)
     height = (y + row + 7) // 8 * 8
     atlas = np.zeros((height, WIDTH), np.uint8)
-    for (face, i), (x, y) in places.items():
-        field = faces[face][0][i][1]
+    for (table, i), (x, y) in places.items():
+        field = tables[table][i][1]
         atlas[y : y + field.shape[0], x : x + field.shape[1]] = field
     return atlas, places
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("regular")
-    parser.add_argument("bold")
     parser.add_argument("output")
+    parser.add_argument("--regular", nargs="+", required=True, metavar="FONT")
+    parser.add_argument("--bold", nargs="+", required=True, metavar="FONT")
+    parser.add_argument("--text", help="also bake the characters of this UTF-8 file")
     parser.add_argument("--preview", help="also write the atlas as an image")
     options = parser.parse_args()
-    CHARACTERS.sort()
-    faces = [bake(options.regular, EM), bake(options.bold, EM)]
-    atlas, places = pack(faces)
+
+    used = messages()
+    extra = set(pathlib.Path(options.text).read_text(encoding="utf-8")) if options.text else set()
+    extra = {c for c in extra if c.isprintable() and not "\u0600" <= c <= "\u06ff"}
+    characters = sorted(alphabets().union(extra, *used.values()))
+    faces = [Face(options.regular), Face(options.bold)]
+    tasks = []
+    for face in faces:
+        tasks.append([(*face.source(c), c) for c in characters])
+        japanese = sorted(c for c in used["ja"] | extra if face.differs_in_japanese(c))
+        tasks.append([(*face.cjk[JAPANESE][:2], c) for c in japanese])
+    with multiprocessing.Pool() as pool:
+        tables = [pool.map(bake, table, chunksize=8) for table in tasks]
+    atlas, places = pack(tables)
     if options.preview:
         Image.fromarray(atlas).save(options.preview)
     with open(options.output, "w", encoding="ascii", newline="\n") as out:
-        out.write("// Generated by tools/bake_font.py from Montserrat (SIL Open Font License 1.1).\n")
-        out.write("// See third_party/montserrat/OFL.txt. Do not edit.\n")
-        for face, name in enumerate(("regular", "bold")):
-            glyphs, cap = faces[face]
-            out.write(f"constexpr float {name}_cap_height = {cap / EM:.5f}f;\n")
-            out.write(f"constexpr Glyph {name}_glyphs[] = {{\n")
-            for i, (code, field, left, top, advance) in enumerate(glyphs):
-                x, y = places.get((face, i), (0, 0))
+        out.write("// Generated by tools/bake_font.py from Montserrat and Noto Sans (SIL Open Font License 1.1).\n")
+        out.write("// See third_party/montserrat/OFL.txt and third_party/noto/OFL.txt. Do not edit.\n")
+        for weight, paths in (("regular", options.regular), ("bold", options.bold)):
+            out.write(f"constexpr float {weight}_cap_height = {cap_height(paths[0]) / EM:.5f}f;\n")
+        for table, name in enumerate(("regular_glyphs", "regular_japanese", "bold_glyphs", "bold_japanese")):
+            out.write(f"constexpr Glyph {name}[] = {{\n")
+            for i, (code, field, left, top, advance) in enumerate(tables[table]):
+                x, y = places.get((table, i), (0, 0))
                 height, width = field.shape if field is not None else (0, 0)
                 out.write(f"{{0x{code:x},{x},{y},{width},{height},{left:.3f}f,{top:.3f}f,{advance:.3f}f}},\n")
             out.write("};\n")
@@ -109,7 +187,8 @@ def main():
         for start in range(0, len(words), 8):
             out.write(",".join(f"0x{int(w):x}" for w in words[start : start + 8]) + ",\n")
         out.write("};\n")
-    print(f"{len(CHARACTERS)} characters per weight, atlas {atlas.shape[1]}x{atlas.shape[0]}, {atlas.size / 1024:.0f} KiB")
+    print(f"{len(characters)} characters per weight and {len(tables[1])} Japanese shapes, "
+          f"atlas {atlas.shape[1]}x{atlas.shape[0]}, {atlas.size / 1024:.0f} KiB")
 
 
 if __name__ == "__main__":

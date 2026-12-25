@@ -9,6 +9,8 @@ endfunction()
 uwd_test(core uwd::core)
 uwd_test(ui uwd::core)
 uwd_test(chart uwd::core)
+uwd_test(language uwd::core)
+target_include_directories(uwd_language_test PRIVATE "${PROJECT_SOURCE_DIR}/src") # For shaping.hpp.
 uwd_test(render uwd::core)
 if(TARGET uwd_demo)
   target_link_libraries(uwd_ui_test PRIVATE uwd_demo)

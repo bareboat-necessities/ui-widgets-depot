@@ -23,6 +23,9 @@ public:
   void set_viewport(float width, float height, float pixel_ratio = 1);
   void set_theme(const Theme& theme);
   const Theme& theme() const { return *root_theme_; }
+  // The language of the instruments' own texts, which may change at any time. English is the default.
+  void set_language(Language language);
+  Language language() const { return language_; }
   // Leave this off when the application draws its own scene behind the widgets.
   void set_background_visible(bool visible);
 
@@ -68,6 +71,7 @@ private:
   DrawList list_;
   std::shared_ptr<const Theme> root_theme_ = std::make_shared<Theme>();
   float pixel_ratio_ = 1;
+  Language language_ = Language::en;
   bool background_ = true;
 
   std::array<std::optional<Contact>, 2> contacts_;

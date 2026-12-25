@@ -1,6 +1,7 @@
 #pragma once
 
 #include "uwd/geometry.hpp"
+#include "uwd/language.hpp"
 #include "uwd/text.hpp"
 
 #include <algorithm>
@@ -106,9 +107,11 @@ inline double scale_fraction(double value, double low, double high) {
   return (value / 2 - low / 2) / (high / 2 - low / 2);
 }
 
-const char* quality_text(DataQuality quality);
+// Frame has shorter forms of these that use the language of the widgets.
+std::string_view quality_text(DataQuality quality, Language language = Language::en);
 // " EST" or " STALE" after a value that carries a caveat.
-const char* status_suffix(DataQuality quality);
-Text reading_text(const Reading<double>& reading, DataQuality quality, int decimals, const char* unit);
+Text status_suffix(DataQuality quality, Language language = Language::en);
+Text reading_text(const Reading<double>& reading, DataQuality quality, int decimals, std::string_view unit,
+                  Language language = Language::en);
 
 } // namespace uwd
