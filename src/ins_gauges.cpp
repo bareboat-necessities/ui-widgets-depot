@@ -136,7 +136,7 @@ void ArtificialHorizonGauge::draw_content(Frame& frame) {
   const auto roll_text = describe(reading_.roll_deg, roll_status, 1, "°", roll_limit);
   const auto pitch_text = describe(reading_.pitch_deg, pitch_status, 1, "°", pitch_limit);
   // Beside the values, or above them in languages with longer names.
-  const bool above = std::max(p.measure(roll_name, 11, true), p.measure(pitch_name, 11, true)) > 44;
+  const bool above = p.measure(roll_name, 11, true) > 34 || p.measure(pitch_name, 11, true) > 42;
   const float name_y = above ? 238.0f : 249.0f, value_y = above ? 255.0f : 249.0f, value_width = above ? 114.0f : 76.0f;
   p.text(roll_name, {22, name_y}, 11, s.muted, Align::left, true, 114);
   p.text(roll_text, {136, value_y}, 18, roll_limit ? s.amber : quality_color(s, roll_status), Align::right, true, value_width);

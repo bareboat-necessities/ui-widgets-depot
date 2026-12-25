@@ -56,7 +56,7 @@ Class classify(char32_t code) {
   if (digit(code) || code == U'¹' || code == U'²' || code == U'³') return Class::number;
   switch (code) {
     case U'+': case U'-': case U'−': case U'±': return Class::sign;
-    case U'.': case U',': case U':': case U'/': case U'\u00a0': case U'،': return Class::separator;
+    case U'.': case U',': case U':': case U'/': case U'\u00a0': case U'،': case U'\u066b': case U'\u066c': return Class::separator;
     case U'%': case U'°': case U'#': case U'$': case U'€': case U'£': case U'٪': return Class::terminator;
     case U'·': case U'|': return Class::field; // Between the readings of one line.
     case U'ª': case U'º': case U'µ': return Class::left;
@@ -121,13 +121,13 @@ bool needs_shaping(std::string_view text) {
 }
 
 std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t> line) {
-  constexpr std::size_t limit = 256;
   std::size_t count = 0;
-  while (!text.empty() && count < std::min(line.size(), limit))
+  while (!text.empty() && count < line.size())
     if (const auto code = next_character(text); !mark(code)) line[count++] = code;
   count = join(line.first(count));
 
-  std::array<Class, limit> classes;
+  LineBuffer<Class> class_buffer(count);
+  const auto classes = class_buffer.span();
   std::ranges::transform(line.first(count), classes.begin(), classify);
   const auto assign = [&](std::size_t begin, std::size_t end, Class kind) {
     std::fill(classes.begin() + static_cast<std::ptrdiff_t>(begin), classes.begin() + static_cast<std::ptrdiff_t>(end), kind);
@@ -176,10 +176,11 @@ std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t>
     const auto left = begin > 0 ? side(classes[begin - 1]) : base, right = end < count ? side(classes[end]) : base;
     assign(begin, end, left == right && left != Class::field ? left : base);
   });
-  std::ranges::replace(classes.begin(), classes.begin() + static_cast<std::ptrdiff_t>(count), Class::field, base);
+  std::ranges::replace(classes, Class::field, base);
 
   // Levels, with even ones from left to right. Each pass reverses the runs of a level or above.
-  std::array<std::uint8_t, limit> levels;
+  LineBuffer<std::uint8_t> level_buffer(count);
+  const auto levels = level_buffer.span();
   for (std::size_t i = 0; i < count; ++i) {
     const int level = classes[i] == Class::right ? 1 : classes[i] == Class::number || right_to_left ? 2 : 0;
     levels[i] = static_cast<std::uint8_t>(level);

@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace uwd {
 
@@ -185,14 +186,16 @@ public:
   Label(const char* text) : text_(text) {}
   Label(Message message) : message_(message) {}
   // A message with one place, filled with another label's text.
-  Label(Message frame, Label value) : Label(std::move(value)) { frame_ = frame; }
+  Label(Message frame, Label value) : Label(std::move(value)) { frames_.push_back(frame); }
 
-  bool empty() const { return !frame_ && !message_ && text_.empty(); }
+  bool empty() const { return frames_.empty() && !message_ && text_.empty(); }
+  // Cut at the capacity of a Text.
   Text in(Language language) const;
 
 private:
   std::string text_;
-  std::optional<Message> message_, frame_;
+  std::optional<Message> message_;
+  std::vector<Message> frames_; // From the inside out.
 };
 
 } // namespace uwd

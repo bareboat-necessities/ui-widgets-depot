@@ -43,6 +43,7 @@ const FontAtlas& default_font();
 // Decodes one character and advances. Malformed input yields U+FFFD.
 char32_t next_character(std::string_view& text);
 
-float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size);
+float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size,
+                 Language language = Language::en);
 
 } // namespace uwd

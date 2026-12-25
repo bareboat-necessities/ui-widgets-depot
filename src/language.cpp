@@ -70,8 +70,9 @@ Text short_date(Language language, int month, int day) {
 }
 
 Text Label::in(Language language) const {
-  const Text value = message_ ? Text(translate(*message_, language)) : Text(text_);
-  return frame_ ? translate(*frame_, language, {value}) : value;
+  Text text = message_ ? Text(translate(*message_, language)) : Text(text_);
+  for (const auto frame : frames_) text = translate(frame, language, {text});
+  return text;
 }
 
 } // namespace uwd

@@ -127,13 +127,13 @@ void Painter::arrow(Point origin, float bearing, float length, Color color) {
 }
 
 float Painter::measure(std::string_view text, float size, bool bold) const {
-  return text_width(*font_, bold ? font_->bold : font_->regular, text, size * font_scale_);
+  return text_width(*font_, bold ? font_->bold : font_->regular, text, size * font_scale_, language_);
 }
 
 void Painter::text(std::string_view text, Point at, float size, Color color, Align align, bool bold, float max_width) {
   const auto& face = bold ? font_->bold : font_->regular;
   size *= font_scale_;
-  float width = text_width(*font_, face, text, size);
+  float width = text_width(*font_, face, text, size, language_);
   if (!(width > 0)) return;
   if (max_width > 0 && width > max_width) {
     size *= max_width / width;

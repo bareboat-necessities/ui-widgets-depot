@@ -58,9 +58,10 @@ char32_t next_character(std::string_view& text) {
   return overlong || code > 0x10ffff || (code >= 0xd800 && code < 0xe000) ? U'\ufffd' : code;
 }
 
-float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size) {
+float text_width(const FontAtlas& font, const FontFace& face, std::string_view text, float size,
+                 Language language) {
   float width = 0;
-  detail::for_each_character(text, false, [&](char32_t code) { width += face.find(code).advance; });
+  detail::for_each_character(text, right_to_left(language), [&](char32_t code) { width += face.find(code, language).advance; });
   return width * size / font.em;
 }
 

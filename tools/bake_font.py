@@ -17,6 +17,7 @@ import argparse
 import multiprocessing
 import pathlib
 import re
+import unicodedata
 
 import numpy as np
 from fontTools.ttLib import TTCollection, TTFont
@@ -43,17 +44,22 @@ def alphabets():
     characters |= span(0x384, 0x3CE) - {"\u038b", "\u038d", "\u03a2"}  # Greek
     # Arabic letters in the joined forms that src/shaping.cpp chooses.
     characters |= span(0xFE80, 0xFEFC) | span(0xFB56, 0xFB59) | span(0xFB7A, 0xFB7D) | span(0xFB8A, 0xFB8B)
-    characters |= span(0xFB8E, 0xFB95) | span(0xFBFC, 0xFBFF) | set("،؛؟٪ـ")
+    characters |= span(0xFB8E, 0xFB95) | span(0xFBFC, 0xFBFF) | set("،؛؟٪٫٬ـ")
     characters |= span(0x3041, 0x3096) | span(0x30A1, 0x30FC) | set("、。「」，")  # Kana
     return characters - {"\xad"}
 
 
+def joins(character):
+    """Whether src/shaping.cpp replaces this Arabic letter by a joined form or leaves out this mark."""
+    return "\u0600" <= character <= "\u06ff" and unicodedata.category(character) in ("Lo", "Mn")
+
+
 def messages():
-    """The characters of each language in the catalogue, less the Arabic letters, which have joined forms."""
+    """The characters of each language in the catalogue that are drawn as they are."""
     texts = {}
     for text, language in re.findall(r'^  "(.*)", // (\w+)$', MESSAGES.read_text(encoding="utf-8"), re.MULTILINE):
         texts.setdefault(language, set()).update(text)
-    return {language: {c for c in used if not "\u0600" <= c <= "\u06ff" and c != "\u200c"} for language, used in texts.items()}
+    return {language: {c for c in used if not joins(c) and c != "\u200c"} for language, used in texts.items()}
 
 
 class Face:
@@ -154,7 +160,7 @@ def main():
 
     used = messages()
     extra = set(pathlib.Path(options.text).read_text(encoding="utf-8")) if options.text else set()
-    extra = {c for c in extra if c.isprintable() and not "\u0600" <= c <= "\u06ff"}
+    extra = {c for c in extra if c.isprintable() and not joins(c)}
     characters = sorted(alphabets().union(extra, *used.values()))
     faces = [Face(options.regular), Face(options.bold)]
     tasks = []

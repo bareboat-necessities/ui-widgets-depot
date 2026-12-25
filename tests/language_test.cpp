@@ -42,7 +42,7 @@ void arabic_letters_join() {
   CHECK(drawn("دور", true) == U"\ufead\ufeed\ufea9");
   // Persian letters. A zero-width non-joiner parts two letters and is not drawn.
   CHECK(drawn("پیش‌بینی", true) == U"\ufbfd\ufee8\ufbff\ufe91\ufeb6\ufbff\ufb58");
-  CHECK(drawn("گچکژ", true) == U"\ufb8a\ufb91\ufb7d\ufb94" || drawn("گچکژ", true) == U"\ufb8b\ufb91\ufb7d\ufb94");
+  CHECK(drawn("گچکژ", true) == U"\ufb8b\ufb91\ufb7d\ufb94");
   // Vowel marks are left out.
   CHECK(drawn("مَدّ", true) == drawn("مد", true));
 }
@@ -55,7 +55,7 @@ void mixed_text_is_ordered() {
   CHECK(drawn("85.0% عمق", true) == depth + U" 85.0%");
   CHECK(drawn("10:09:00 عمق", true) == depth + U" 10:09:00");
   CHECK(drawn("20 W/m² عمق", true) == depth + U" 20 W/m²");
-  CHECK(drawn("١٢٫٥ عمق", true).starts_with(depth + U" "));
+  CHECK(drawn("١٢٫٥ عمق", true) == depth + U" ١٢٫٥" && drawn("۱٬۲۵۰٫۵ عمق", true) == depth + U" ۱٬۲۵۰٫۵");
   CHECK(drawn("(عمق)", true) == U"(" + depth + U")");
   CHECK(drawn("عمق · 5 m", true) == U"5 m · " + depth);
   // An Arabic name within a line of another language.
@@ -63,11 +63,11 @@ void mixed_text_is_ordered() {
   // Other scripts stay as they are.
   for (const char* text : {"Depth −2.5 m (keel)", "Глубина 5 m", "Βάθος 5 m", "水深 5 m", "수심 5 m", ""})
     CHECK(!detail::needs_shaping(text));
-  // A long line is cut rather than read out of bounds.
+  // A line of any length is drawn whole.
+  CHECK(drawn(std::string(256, 'a') + "بEND", false) == std::u32string(256, U'a') + U"\ufe8fEND");
   std::string line;
   for (int i = 0; i < 400; ++i) line += i % 7 == 0 ? " " : i % 5 == 0 ? "%" : "ب";
-  CHECK(drawn(line, true).size() <= 256 && drawn(line, false).size() <= 256);
-  CHECK(drawn(std::string(300, '%') + "ب", true).size() <= 256);
+  CHECK(drawn(line, true).size() == 400 && drawn(line, false).size() == 400);
 }
 
 bool has(const FontFace& face, char32_t code) { return std::ranges::binary_search(face.glyphs, code, {}, &Glyph::code); }
@@ -86,7 +86,7 @@ void the_font_has_every_message() {
   });
   // The alphabets are complete, for the application's own texts.
   for (const std::string_view text : {"ÆØÅæøåÄÖÜäöüß", "ĄĆĘŁŃÓŚŹŻąćęłńóśźż", "ĞİŞğış", "ĚŠČŘŽÝŮĎŤŇěščřžýůďťň", "ȘȚĂÂÎșțăâî", "ŐŰőű",
-                                      "ЁЪЫЭёъыэ", "ҐЄІЇґєії", "ЂЈЉЊЋЏђјљњћџ", "ΆΈΉΊΌΎΏΐΰςάέήίόύώ", "あいうアイウー", "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"})
+                                      "ЁЪЫЭёъыэ", "ҐЄІЇґєії", "ЂЈЉЊЋЏђјљњћџ", "ΆΈΉΊΌΎΏΐΰςάέήίόύώ", "あいうアイウー", "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬"})
     for (const auto code : drawn(text, false)) CHECK(has(font.regular, code) && has(font.bold, code));
 }
 
@@ -98,6 +98,17 @@ void japanese_shapes() {
     CHECK(&face->find(glyph.code, Language::zh) != &glyph && face->find(glyph.code).code == glyph.code);
     CHECK(face->find(glyph.code).advance == glyph.advance); // Measuring does not depend on the language.
   }
+}
+
+// Text is measured as it is drawn, with mirrored brackets and Japanese shapes.
+void measured_as_drawn() {
+  const std::array<Glyph, 5> glyphs{{{U'(', 0, 0, 0, 0, 0, 0, 1}, {U')', 0, 0, 0, 0, 0, 0, 2}, {U'?', 0, 0, 0, 0, 0, 0, 4},
+                                     {U'水', 0, 0, 0, 0, 0, 0, 8}, {U'\ufe8f', 0, 0, 0, 0, 0, 0, 16}}};
+  const std::array<Glyph, 1> japanese{{{U'水', 0, 0, 0, 0, 0, 0, 32}}};
+  const FontFace face{glyphs, 0.7f, japanese};
+  const FontAtlas atlas{nullptr, 0, 0, 1, 1, face, face};
+  CHECK(text_width(atlas, face, "水", 1) == 8 && text_width(atlas, face, "水", 1, Language::ja) == 32);
+  CHECK(text_width(atlas, face, "ب(", 1) == 17 && text_width(atlas, face, "ب(", 1, Language::ar) == 18);
 }
 
 void values_fill_places() {
@@ -122,6 +133,9 @@ void labels() {
   CHECK(Label(Message::fuel).in(Language::fr).view() == translate(Message::fuel, Language::fr));
   CHECK(Label(Message::history_of, Message::depth).in(Language::de).view() ==
         translate(Message::history_of, Language::de, {translate(Message::depth, Language::de)}).view());
+  const Label nested(Message::history_of, Label(Message::tide_datum, "LAT"));
+  for (const auto language : {Language::en, Language::fr})
+    CHECK(nested.in(language).view() == translate(Message::history_of, language, {translate(Message::tide_datum, language, {"LAT"})}).view());
 }
 
 // A new language reaches instruments that exist already.
@@ -173,6 +187,7 @@ int main() {
   mixed_text_is_ordered();
   the_font_has_every_message();
   japanese_shapes();
+  measured_as_drawn();
   values_fill_places();
   labels();
   language_changes_while_running();
