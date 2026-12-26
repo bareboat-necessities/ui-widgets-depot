@@ -3,8 +3,6 @@
 #include "uwd/controls/control.hpp"
 #include "uwd/layout/scroll_view.hpp"
 
-#include <memory>
-
 namespace uwd {
 
 // Labelled fields under each other, with labels beside the fields on a wide
@@ -34,6 +32,7 @@ public:
   void set_error(const Widget& field, Label error);
 
   // Shows every error and moves the focus to the first. Returns whether there is none.
+  // Fields that are hidden are not checked, so ignore their values.
   bool validate();
   // Completes the field being edited and validates. Without errors it calls on_submit.
   // Enter goes from one text field to the next and submits after the last.
@@ -49,7 +48,6 @@ private:
   class Field;
   void adopt_field(Label label, std::unique_ptr<Widget> widget);
   Field* find(const Widget& field) const;
-  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true); // Ends with the form.
 };
 
 } // namespace uwd

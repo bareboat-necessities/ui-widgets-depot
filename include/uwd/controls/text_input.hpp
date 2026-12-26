@@ -45,8 +45,10 @@ private:
     bool right_to_left;
     float left, right;
   };
+  template<class Advance>
+  void find_cells(std::vector<Cell>& cells, Language language, Advance advance_of) const;
   void lay_out(const Frame& frame);
-  float caret_x(std::size_t offset) const;
+  static float caret_x(const std::vector<Cell>& cells, std::size_t offset);
   std::size_t offset_at(float x) const;
   std::pair<std::size_t, std::size_t> selection() const;
   bool replace_selection(std::string_view text); // Returns whether the text changed.

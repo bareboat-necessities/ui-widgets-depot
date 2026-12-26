@@ -5,22 +5,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <memory>
 
 namespace uwd {
 namespace {
 
 constexpr float inset = 6;       // Between the panel's edge and its rows.
 constexpr float mark_width = 30; // For the check marks.
-
-Widget* find(const Container& container, const Widget* wanted) {
-  for (const auto& child : container.children()) {
-    if (child.get() == wanted) return child.get();
-    const auto* inner = dynamic_cast<const Container*>(child.get());
-    if (auto* found = inner ? find(*inner, wanted) : nullptr) return found;
-  }
-  return nullptr;
-}
 
 } // namespace
 
@@ -71,7 +61,7 @@ void Menu::close() {
   set_visible(false);
   const auto callback = on_close;
   auto* root = ui();
-  auto* opener = has_focus() && opener_ ? find(*root, opener_) : nullptr;
+  auto* opener = opener_.get();
   // After a touch the keyboard of a text field stays closed.
   if (opener && opener->text_request() && !root->focus_visible()) opener = nullptr;
   const bool focused = has_focus();

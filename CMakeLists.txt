@@ -9,7 +9,8 @@ option(UWD_INSTALL "Add the install rules" ${PROJECT_IS_TOP_LEVEL})
 option(UWD_WERROR "Treat compiler warnings as errors" OFF)
 set(UWD_SANITIZE "" CACHE STRING
     "Sanitizers to build with, such as address,undefined (the same as ON), leak, thread or memory")
-if(UWD_SANITIZE STREQUAL "ON")
+string(TOUPPER "${UWD_SANITIZE}" sanitize)
+if(sanitize MATCHES "^(ON|TRUE|YES|Y|1)$")
   set(UWD_SANITIZE address,undefined)
 endif()
 

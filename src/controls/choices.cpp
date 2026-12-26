@@ -176,8 +176,6 @@ void ChoiceList::draw(Frame& frame) {
 
 Dropdown::Dropdown(std::vector<Label> options, std::optional<std::size_t> selection) : options_(std::move(options)) { select(selection); }
 
-Dropdown::~Dropdown() { *self_ = nullptr; }
-
 void Dropdown::set_options(std::vector<Label> options) {
   options_ = std::move(options);
   selection_.reset();
@@ -190,7 +188,7 @@ void Dropdown::close_menu() {
   const auto* root = ui();
   if (!root) return;
   for (const auto& child : root->children())
-    if (auto* menu = dynamic_cast<Menu*>(child.get()); menu && menu->owner_ == this) return menu->close();
+    if (auto* menu = dynamic_cast<Menu*>(child.get()); menu && menu->owner_.get() == this) return menu->close();
 }
 
 void Dropdown::set_placeholder(Label text) {
@@ -224,7 +222,7 @@ void Dropdown::activate() {
   std::vector<MenuItem> items;
   for (std::size_t i = 0; i < options_.size(); ++i)
     items.push_back({.text = options_[i],
-                     .action = [self = self_, i] { if (*self && (*self)->enabled()) (*self)->choose(i); },
+                     .action = [this, self = WidgetPointer(this), i] { if (self.get() && enabled()) choose(i); },
                      .checked = selection_ == i});
   auto& menu = root->add<Menu>(std::move(items));
   menu.transient_ = true;

@@ -152,7 +152,7 @@ void Ui::focus_changed() {
   if (focus_)
     for (auto* ancestor = focus_->parent_; ancestor; ancestor = ancestor->parent_) ancestor->reveal(focus_->bounds());
   if (!notify) return;
-  if (text_focus_adapter) text_focus_adapter();
+  if (const auto adapter = text_focus_adapter.lock()) (*adapter)();
   if (const auto callback = on_text_focus) callback(); // Last, because it may remove anything.
 }
 

@@ -125,7 +125,7 @@ auto& draft = form.add_field<uwd::NumberInput>("Draft", uwd::NumberInput::Option
     .value = 1.8, .high = 12, .step = 0.1, .decimals = 1, .unit = "m"});
 form.set_validator(name, [&] { return uwd::Label(name.text().empty() ? "Enter a name" : ""); });
 form.add<uwd::Button>("Save", uwd::Button::Style::primary).on_tap = [&] { form.submit(); };
-form.on_submit = [&] { save(name.text(), draft.value()); };  // Only when every field is valid.
+form.on_submit = [&] { save(name.text(), draft.value()); };  // Only when every visible field is valid.
 
 auto& gauges = tabs.add_tab<uwd::Grid>("Gauges");
 gauges.add<uwd::CompassGauge>();
@@ -136,7 +136,8 @@ ui.add<uwd::Keyboard>();  // Appears while a field needs it. Leave it out on pho
 - Rows are 48 units high, enough for a fingertip. A touch counts when the finger lifts from the control, however long it lasted and also if it slipped a little, because boats move. A drag scrolls or turns the page instead.
 - The Tab key, arrows, Enter, the space bar and Escape reach everything without a touchscreen. `ui.focus()` moves the focus from code.
 - Setting a value does not call `on_change`. Only the user's actions do. `Tabs::set_tab()` and `Pages::set_page()` do call it.
-- A callback may remove its own widget, so `on_submit` can close its form. Only a validator may not remove the form.
+- A callback may remove its own widget, so `on_submit` can close its form.
+- A form does not check fields that are hidden, so ignore their values.
 - The controls show only your texts, so there is nothing to translate in them. `Keyboard::set_letters()` takes other alphabets than QWERTY.
 - Input methods that compose characters, as for Chinese and Japanese, deliver only the finished text.
 

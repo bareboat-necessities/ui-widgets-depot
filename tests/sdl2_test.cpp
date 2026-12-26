@@ -117,7 +117,19 @@ int main() {
       CHECK(SDL_IsTextInputActive());
     }
     CHECK(!SDL_IsTextInputActive() && second.on_text_focus && notified == 3);
+    // One adapter can take over from another.
+    auto before = std::make_unique<Sdl2Input>(second);
+    const Sdl2Input after(second);
+    before.reset();
+    CHECK(SDL_IsTextInputActive());
+    second.focus(nullptr);
+    CHECK(!SDL_IsTextInputActive());
   }
+  // The clipboard ends at a zero, so such a text cannot be cut.
+  field.set_text({"a\0b", 3});
+  ui.focus(&field);
+  CHECK(press(SDLK_a, KMOD_LCTRL) && press(SDLK_x, KMOD_LCTRL) && field.text().size() == 3);
+  ui.focus(nullptr);
   ui.remove(field);
   CHECK(finger(SDL_FINGERDOWN, x, y));
   SDL_Event background{};

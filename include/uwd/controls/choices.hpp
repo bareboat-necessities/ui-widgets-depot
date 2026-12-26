@@ -3,7 +3,6 @@
 #include "uwd/controls/control.hpp"
 
 #include <cstddef>
-#include <memory>
 #include <optional>
 #include <vector>
 
@@ -79,7 +78,6 @@ private:
 class Dropdown : public Control {
 public:
   explicit Dropdown(std::vector<Label> options = {}, std::optional<std::size_t> selection = std::nullopt);
-  ~Dropdown() override;
 
   void set_options(std::vector<Label> options); // Selects none.
   void set_placeholder(Label text);             // Shown while none is selected.
@@ -98,7 +96,6 @@ private:
   std::vector<Label> options_;
   Label placeholder_;
   std::optional<std::size_t> selection_;
-  std::shared_ptr<Dropdown*> self_ = std::make_shared<Dropdown*>(this); // Null for an open menu once this is gone.
 };
 
 } // namespace uwd

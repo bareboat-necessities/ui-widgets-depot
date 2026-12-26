@@ -162,7 +162,11 @@ private:
       case 2: form.add_field<Dropdown>("Dropdown", labels()).on_change = act(); break;
       default:
         auto& input = form.add_field<TextInput>("Checked");
-        form.set_validator(input, [&input] { return Label(input.text().size() % 2 ? "Odd" : ""); });
+        form.set_validator(input, [&input, run = act()] {
+          Label error(input.text().size() % 2 ? "Odd" : "");
+          run(); // The field may be gone after it.
+          return error;
+        });
     }
   }
 
@@ -263,10 +267,11 @@ int main(int argc, char** argv) {
     return argc > index ? static_cast<unsigned>(std::strtoul(argv[index], nullptr, 10)) : otherwise;
   };
   const unsigned first = argument(1, 1), count = argument(2, 60);
-  for (unsigned seed = first; seed < first + count; ++seed) {
+  for (unsigned i = 0; i < count; ++i) {
+    const unsigned seed = first + i;
     std::fprintf(stderr, "\rseed %u ", seed); // The last one shown before a crash.
     World world(seed);
-    for (int i = 0; i < 2000; ++i) world.step();
+    for (int step = 0; step < 2000; ++step) world.step();
   }
   std::fprintf(stderr, "\n");
   return test::result();

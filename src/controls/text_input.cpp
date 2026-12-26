@@ -81,7 +81,7 @@ bool LineInput::replace_selection(std::string_view text) {
     if (code >= 0x20 && code != 0x7f && code != U'\ufffd') added += whole.substr(0, whole.size() - rest.size());
   }
   const auto [begin, end] = selection();
-  if (added.empty() && begin == end) return false;
+  if (added.empty() && (begin == end || !text.empty())) return false; // Only a deletion passes no text.
   auto next = text_;
   next.replace(begin, end - begin, added);
   if (!added.empty() && !allows(next)) return false;
@@ -96,12 +96,14 @@ bool LineInput::key(const Gesture& gesture) {
   switch (gesture.key) {
     case Key::left:
     case Key::right: {
-      // The arrows follow the screen, where Arabic text runs to the left.
+      // The arrows follow the screen, where Arabic text runs to the left. The text may have changed since the last frame.
+      std::vector<Cell> line;
+      find_cells(line, ui() ? ui()->language() : Language::en, [](char32_t) { return 1.0f; });
       if (selecting && !gesture.shift)
-        return move_caret((gesture.key == Key::left) != (caret_x(begin) > caret_x(end)) ? begin : end, false), true;
+        return move_caret((gesture.key == Key::left) != (caret_x(line, begin) > caret_x(line, end)) ? begin : end, false), true;
       // The character at the caret. One that is joined to another has no cell of its own.
       const Cell* cell = nullptr;
-      for (const auto& other : cells_)
+      for (const auto& other : line)
         if (other.offset <= std::min(caret_, before(text_.size())) && (!cell || other.offset > cell->offset)) cell = &other;
       const bool reversed = cell && cell->right_to_left;
       move_caret((gesture.key == Key::left) != reversed ? before(caret_) : after(caret_), gesture.shift);
@@ -160,38 +162,43 @@ bool LineInput::on_gesture(const Gesture& gesture) {
 
 // Drawing
 
-void LineInput::lay_out(const Frame& frame) {
-  cells_.clear();
+template<class Advance>
+void LineInput::find_cells(std::vector<Cell>& cells, Language language, Advance advance_of) const {
+  cells.clear();
   const std::string_view text = text_;
-  const auto& face = frame.theme.font->regular;
   float x = 0;
   const auto add = [&](detail::Origin origin, float advance) {
-    cells_.push_back({origin.offset, origin.right_to_left, x, x + advance});
+    cells.push_back({origin.offset, origin.right_to_left, x, x + advance});
     x += advance;
   };
-  const auto advance_of = [&](char32_t code) { return face.find(code, frame.language()).advance; };
-  const bool secret = kind_ == InputKind::password;
-  if (!secret && detail::needs_shaping(text)) {
+  if (kind_ != InputKind::password && detail::needs_shaping(text)) {
     detail::LineBuffer<char32_t> line(text.size());
     detail::LineBuffer<detail::Origin> origins(text.size());
-    const auto count = detail::shape(text, right_to_left(frame.language()), line.span(), origins.span());
+    const auto count = detail::shape(text, right_to_left(language), line.span(), origins.span());
     for (std::size_t i = 0; i < count; ++i) add(origins.span()[i], advance_of(line.span()[i]));
   } else {
     for (auto rest = text; !rest.empty();) {
       const auto offset = static_cast<std::uint32_t>(text.size() - rest.size());
       const auto code = next_character(rest);
-      add({offset, false}, secret ? dot_width : advance_of(code));
+      add({offset, false}, advance_of(code));
     }
   }
-  if (secret || !(x > 0)) return;
-  const float scale = frame.paint.measure(text, detail::text_size) / x; // From atlas texels, with the theme's font scale.
+}
+
+void LineInput::lay_out(const Frame& frame) {
+  const auto& face = frame.theme.font->regular;
+  const bool secret = kind_ == InputKind::password;
+  find_cells(cells_, frame.language(), [&](char32_t code) { return secret ? dot_width : face.find(code, frame.language()).advance; });
+  const float width = cells_.empty() ? 0 : cells_.back().right;
+  if (secret || !(width > 0)) return;
+  const float scale = frame.paint.measure(text_, detail::text_size) / width; // From atlas texels, with the theme's font scale.
   for (auto& cell : cells_) cell.left *= scale, cell.right *= scale;
 }
 
 // Before the character at this offset, or else after the one that precedes it.
-float LineInput::caret_x(std::size_t offset) const {
+float LineInput::caret_x(const std::vector<Cell>& cells, std::size_t offset) {
   const Cell* previous = nullptr;
-  for (const auto& cell : cells_) {
+  for (const auto& cell : cells) {
     if (cell.offset == offset) return cell.right_to_left ? cell.right : cell.left;
     if (cell.offset < offset && (!previous || cell.offset > previous->offset)) previous = &cell;
   }
@@ -203,7 +210,7 @@ std::size_t LineInput::offset_at(float x) const {
   std::size_t offset = text_.size();
   float nearest = -1;
   const auto consider = [&](std::size_t candidate) {
-    const float distance = std::abs(caret_x(candidate) - x);
+    const float distance = std::abs(caret_x(cells_, candidate) - x);
     if (nearest >= 0 && distance >= nearest) return;
     nearest = distance;
     offset = candidate;
@@ -221,7 +228,7 @@ void LineInput::draw_text(Frame& frame, Align align, const Text& placeholder) {
   if (area.width < 4) return;
   lay_out(frame);
   const float width = cells_.empty() ? 0 : cells_.back().right;
-  const float at = caret_x(caret_);
+  const float at = caret_x(cells_, caret_);
   if (width <= area.width) {
     scroll_ = 0;
     origin_ = align == Align::center ? area.x + (area.width - width) / 2 : align == Align::right ? area.right() - width : area.x;

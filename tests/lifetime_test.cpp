@@ -343,6 +343,30 @@ void focus_callbacks_destroy_widgets() {
   }
 }
 
+void validators_change_their_form() {
+  for (int kind = 0; kind < 5; ++kind) {
+    Screen screen;
+    auto& ui = screen.ui;
+    auto& form = ui.add<Form>();
+    auto &first = form.add_field<TextInput>("First"), &second = form.add_field<TextInput>("Second"), &third = form.add_field<TextInput>("Third");
+    bool submitted = false, checked = false;
+    form.on_submit = [&] { submitted = true; };
+    form.set_validator(first, [] { return Label("Wrong"); });
+    form.set_validator(second, [&, kind] {
+      if (kind == 0) first.parent()->remove(first);
+      if (kind == 1) form.remove(*first.parent());
+      if (kind == 2) form.remove(*second.parent());
+      if (kind == 3) form.remove(*third.parent());
+      if (kind == 4) ui.remove(form);
+      return Label();
+    });
+    form.set_validator(third, [&] { checked = true; return Label(); });
+    const bool passes = kind < 2; // Without the first field nothing is wrong.
+    CHECK(form.submit() == passes && submitted == passes && checked == (kind < 3));
+    CHECK(kind == 4 ? ui.children().empty() : passes || ui.focused() == &first);
+  }
+}
+
 // A child that takes the panel with it when the panel claims a long press.
 class Fragile : public Counted {
 protected:
@@ -617,6 +641,7 @@ int main() {
   widgets_move_between_trees();
   callbacks_destroy_their_widgets();
   focus_callbacks_destroy_widgets();
+  validators_change_their_form();
   long_presses_end_with_their_widget();
   callbacks_replace_themselves();
   contents_may_overlap();

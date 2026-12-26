@@ -153,6 +153,7 @@ private:
   friend struct Frame;
   friend class Container;
   friend class Ui;
+  friend class WidgetPointer;
   void render(Frame& parent);
   void move_to(Rect bounds);
 
@@ -164,9 +165,25 @@ private:
   Duration stale_timeout_{};
   Duration refresh_interval_{};
   Text readout_;
+  std::shared_ptr<const bool> lifetime_; // Exists once a WidgetPointer needs it.
   bool visible_ = true;
   bool touch_enabled_ = true;
   bool placed_ = false;
+};
+
+// Becomes null when its widget is destroyed, for code that runs callbacks.
+class WidgetPointer {
+public:
+  WidgetPointer(Widget* widget = nullptr) : widget_(widget) {
+    if (!widget) return;
+    if (!widget->lifetime_) widget->lifetime_ = std::make_shared<const bool>(true);
+    lifetime_ = widget->lifetime_;
+  }
+  Widget* get() const { return lifetime_.expired() ? nullptr : widget_; }
+
+private:
+  Widget* widget_;
+  std::weak_ptr<const bool> lifetime_;
 };
 
 template<class T>

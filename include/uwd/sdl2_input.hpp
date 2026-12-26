@@ -4,6 +4,9 @@
 
 #include <SDL.h>
 
+#include <functional>
+#include <memory>
+
 namespace uwd {
 
 // Passes SDL2 events to a Ui. Touches come from finger events, and the mouse
@@ -36,6 +39,7 @@ private:
   void text_focus();
 
   Ui& ui_;
+  std::shared_ptr<const std::function<void()>> text_focus_; // The Ui calls it.
   Rect area_;
   SDL_Window* window_ = nullptr;
   bool started_text_ = false; // SDL's text input was off before.

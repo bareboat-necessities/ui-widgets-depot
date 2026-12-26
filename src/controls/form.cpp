@@ -5,6 +5,7 @@
 #include "uwd/ui.hpp"
 
 #include <algorithm>
+#include <vector>
 
 namespace uwd {
 
@@ -18,6 +19,7 @@ public:
   // Null once the application has removed it.
   Widget* widget() const { return children().empty() ? nullptr : children().front().get(); }
 
+  bool failed() const { return !error_.empty(); }
   void set_error(Label error) {
     const bool resized = error.empty() != error_.empty();
     error_ = std::move(error);
@@ -86,24 +88,39 @@ void Form::set_error(const Widget& field, Label error) {
 }
 
 bool Form::validate() {
-  Widget* first = nullptr;
-  for (const auto& child : children()) {
-    auto* row = dynamic_cast<Field*>(child.get());
-    if (!row || !row->visible()) continue;
-    auto error = row->validator ? row->validator() : Label();
-    if (!error.empty() && !first) first = row->widget();
-    row->set_error(std::move(error));
+  // A validator may remove fields and even the form.
+  const WidgetPointer self(this);
+  std::vector<WidgetPointer> rows;
+  for (const auto& child : children())
+    if (dynamic_cast<Field*>(child.get())) rows.emplace_back(child.get());
+  const auto shown = [this](const WidgetPointer& pointer) {
+    auto* row = static_cast<Field*>(pointer.get());
+    return row && row->parent() == this && row->visible() ? row : nullptr;
+  };
+  for (const auto& pointer : rows) {
+    auto* row = shown(pointer);
+    if (!row) continue;
+    const auto validator = row->validator;
+    auto error = validator ? validator() : Label();
+    if (!self.get()) return false;
+    row = shown(pointer);
+    if (row) row->set_error(std::move(error));
   }
-  if (!first) return true;
-  reveal(first->bounds());
-  if (auto* root = ui(); root && first->focusable()) root->focus(first);
-  return false;
+  for (const auto& pointer : rows) {
+    const auto* row = shown(pointer);
+    if (!row || !row->failed()) continue;
+    auto* field = row->widget();
+    reveal(field->bounds());
+    if (auto* root = ui(); root && field->focusable()) root->focus(field);
+    return false;
+  }
+  return true;
 }
 
 bool Form::submit() {
-  const std::weak_ptr<const bool> alive = alive_;
+  const WidgetPointer self(this);
   if (auto* root = ui()) root->focus(nullptr);
-  if (alive.expired() || !validate()) return false; // The callbacks of the field being edited may remove the form.
+  if (!self.get() || !validate()) return false; // The callbacks of the field being edited may remove the form.
   if (const auto callback = on_submit) callback();
   return true;
 }

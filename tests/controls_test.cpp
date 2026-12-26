@@ -739,6 +739,51 @@ void arabic_arrows() {
   CHECK(input.text() == "\u06441\u0627");
 }
 
+// Text set just now has not been drawn yet, and a paste may hold nothing for a single line.
+void edits_before_the_next_frame() {
+  Screen screen;
+  auto& input = screen.ui.add<TextInput>("\u0645\u0645");
+  screen.ui.focus(&input);
+  screen.wait(16ms);
+  input.set_text("ab");
+  screen.ui.key(Key::left);
+  screen.ui.text("X");
+  CHECK(input.text() == "aXb");
+  input.set_text("\u0645\u0628");
+  screen.ui.key(Key::right);
+  screen.ui.text("1");
+  CHECK(input.text() == "\u06451\u0628");
+
+  input.set_text("ab");
+  screen.ui.key(Key::select_all);
+  screen.ui.text("\n");
+  CHECK(input.text() == "ab" && screen.ui.text_request()->selected == "ab");
+}
+
+// Takes the place of the one before it in memory.
+class Slotted : public TextInput {
+public:
+  static void* operator new(std::size_t) { return slot; }
+  static void operator delete(void*) {}
+
+private:
+  alignas(std::max_align_t) static inline std::byte slot[4096];
+};
+static_assert(sizeof(Slotted) <= 4096);
+
+void menus_know_their_opener() {
+  Screen screen;
+  auto& column = screen.ui.add<Column>();
+  auto& menu = screen.ui.add<Menu>(std::vector<MenuItem>{{.text = "Item"}});
+  auto& opener = column.add<Slotted>();
+  screen.ui.key(Key::tab);
+  menu.open(Point{100, 100});
+  column.remove(opener);
+  column.add<Slotted>();
+  screen.ui.key(Key::escape);
+  CHECK(!menu.is_open() && !screen.ui.focused());
+}
+
 void numbers_between_steps() {
   Screen screen;
   auto& column = screen.ui.add<Column>();
@@ -777,5 +822,7 @@ int main() {
   disabled_menus();
   arabic_arrows();
   numbers_between_steps();
+  edits_before_the_next_frame();
+  menus_know_their_opener();
   return test::result();
 }
