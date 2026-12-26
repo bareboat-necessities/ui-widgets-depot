@@ -2,14 +2,14 @@
 """Bake two weights of several fonts into a signed distance field atlas.
 
     python3 -m pip install fonttools pillow numpy scipy
-    python3 tools/bake_font.py src/font_data.inc \\
+    python3 tools/bake_font.py src/text/font_data.inc \\
         --regular Montserrat-Medium.ttf NotoSans-Medium.ttf NotoSansArabic-Medium.ttf NotoSansCJK-Medium.ttc \\
         --bold Montserrat-Bold.ttf NotoSans-Bold.ttf NotoSansArabic-Bold.ttf NotoSansCJK-Bold.ttc
 
 Each character comes from the first font that has it, except that Greek starts at
 the second, because Montserrat has only a few Greek letters for use as symbols.
 The library needs neither Python nor the font files. Run this after a translation
-in src/messages.inc uses a new Chinese, Japanese or Korean character, or to
+in src/text/messages.inc uses a new Chinese, Japanese or Korean character, or to
 change the faces, their size or the character set. --text adds the characters of
 a file, such as one with the application's own Chinese texts.
 """
@@ -31,7 +31,7 @@ WIDTH = 1024
 
 JAPANESE, KOREAN, CHINESE = 0, 1, 2  # Faces of a Noto Sans CJK collection.
 DIGITS = ["0123456789", "٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹"]
-MESSAGES = pathlib.Path(__file__).resolve().parent.parent / "src" / "messages.inc"
+MESSAGES = pathlib.Path(__file__).resolve().parent.parent / "src" / "text" / "messages.inc"
 
 
 def span(first, last):
@@ -42,7 +42,7 @@ def alphabets():
     characters = span(0x20, 0x7E) | span(0xA1, 0x17F) | set("–—‘’“”•…−≤≥ȘșȚțẞ") | set("".join(DIGITS))
     characters |= span(0x400, 0x45F) | set("Ґґ")  # Cyrillic
     characters |= span(0x384, 0x3CE) - {"\u038b", "\u038d", "\u03a2"}  # Greek
-    # Arabic letters in the joined forms that src/shaping.cpp chooses.
+    # Arabic letters in the joined forms that src/text/shaping.cpp chooses.
     characters |= span(0xFE80, 0xFEFC) | span(0xFB56, 0xFB59) | span(0xFB7A, 0xFB7D) | span(0xFB8A, 0xFB8B)
     characters |= span(0xFB8E, 0xFB95) | span(0xFBFC, 0xFBFF) | set("،؛؟٪٫٬ـ")
     characters |= span(0x3041, 0x3096) | span(0x30A1, 0x30FC) | set("、。「」，")  # Kana
@@ -50,7 +50,7 @@ def alphabets():
 
 
 def joins(character):
-    """Whether src/shaping.cpp replaces this Arabic letter by a joined form or leaves out this mark."""
+    """Whether src/text/shaping.cpp replaces this Arabic letter by a joined form or leaves out this mark."""
     return "\u0600" <= character <= "\u06ff" and unicodedata.category(character) in ("Lo", "Mn")
 
 

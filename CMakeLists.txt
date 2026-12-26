@@ -40,35 +40,36 @@ function(uwd_library name)
   target_include_directories(uwd_${name} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+  target_include_directories(uwd_${name} PRIVATE src) # For headers such as text/shaping.hpp.
 endfunction()
 
 uwd_library(core
-  src/circular_gauge.cpp
-  src/environment_gauges.cpp
-  src/ins_gauges.cpp
-  src/language.cpp
-  src/layout.cpp
-  src/marine_gauges.cpp
-  src/painter.cpp
-  src/shaping.cpp
-  src/software_renderer.cpp
-  src/text.cpp
-  src/time_series_chart.cpp
-  src/ui.cpp
-  src/widget.cpp
-  src/wind_instrument.cpp)
+  src/text/language.cpp
+  src/text/shaping.cpp
+  src/text/text.cpp
+  src/graphics/painter.cpp
+  src/graphics/software_renderer.cpp
+  src/ui/ui.cpp
+  src/ui/widget.cpp
+  src/layout/layout.cpp
+  src/instruments/circular_gauge.cpp
+  src/instruments/environment_gauges.cpp
+  src/instruments/ins_gauges.cpp
+  src/instruments/marine_gauges.cpp
+  src/instruments/time_series_chart.cpp
+  src/instruments/wind_instrument.cpp)
 set(uwd_libraries uwd_core)
 
 if(UWD_BUILD_VULKAN)
   find_package(Vulkan REQUIRED)
-  uwd_library(vulkan src/vulkan_renderer.cpp)
+  uwd_library(vulkan src/vulkan/vulkan_renderer.cpp)
   target_link_libraries(uwd_vulkan PUBLIC uwd_core Vulkan::Vulkan)
   list(APPEND uwd_libraries uwd_vulkan)
 endif()
 
 if(UWD_BUILD_SDL2)
   find_package(SDL2 REQUIRED CONFIG)
-  uwd_library(sdl2 src/sdl2_input.cpp)
+  uwd_library(sdl2 src/sdl2/sdl2_input.cpp)
   target_link_libraries(uwd_sdl2 PUBLIC uwd_core $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>)
   list(APPEND uwd_libraries uwd_sdl2)
 endif()

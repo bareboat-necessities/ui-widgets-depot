@@ -119,7 +119,7 @@ clock.set_time(seconds_since_midnight, uwd::short_date(ui.language(), 6, 24));  
 - Arabic and Persian text is joined and reads from right to left. The layout is not mirrored, so port stays on the left.
 - Long names shrink to fit their place.
 - The font has the complete alphabets of these languages and Japanese kana. It has only the Chinese characters and Korean syllables that the instruments use themselves. For your own texts, add more with `tools/bake_font.py --text FILE`. An unknown character shows as `?`.
-- Native speakers have not reviewed the translations yet. Corrections to [`src/messages.inc`](src/messages.inc) are welcome.
+- Native speakers have not reviewed the translations yet. Corrections to [`src/text/messages.inc`](src/text/messages.inc) are welcome.
 
 ## Cost
 

@@ -1,6 +1,6 @@
 #include "uwd/text.hpp"
 
-#include "shaping.hpp"
+#include "text/shaping.hpp"
 #include "uwd/font.hpp"
 
 #include <algorithm>

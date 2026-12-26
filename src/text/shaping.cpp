@@ -1,7 +1,7 @@
 // The parts of the Unicode bidirectional algorithm (UAX #9) and of Arabic
 // joining that a line on an instrument needs. It has no embeddings or isolates.
 
-#include "shaping.hpp"
+#include "text/shaping.hpp"
 
 #include <algorithm>
 #include <cstddef>
