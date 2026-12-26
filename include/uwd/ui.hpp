@@ -65,7 +65,7 @@ public:
   // Whether the keyboard moved the focus last, so that widgets should show who has it.
   bool focus_visible() const { return focus_visible_; }
   // The text field with the focus. Adapters show the system's keyboard for it.
-  std::optional<TextRequest> text_request() const { return focus_ ? focus_->text_request() : std::nullopt; }
+  std::optional<TextRequest> text_request() const override { return focus_ ? focus_->text_request() : std::nullopt; }
   // Called when another text field gets the focus, when it is tapped again and when none has it any more.
   std::function<void()> on_text_focus;
 

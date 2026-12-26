@@ -554,6 +554,27 @@ void forms() {
   CHECK(pin.bounds().y == y - 56);
   type.set_visible(true);
   CHECK(pin.bounds().y == y);
+
+  // A form that closes once it is complete, by its button and by a key of the on-screen keyboard.
+  for (const bool by_key : {false, true}) {
+    Screen closing(400, 600);
+    auto& keyboard = closing.ui.add<Keyboard>();
+    auto& dialog = closing.ui.add<Form>();
+    auto& field = dialog.add_field<TextInput>("Name");
+    auto& ok = dialog.add<Button>("OK");
+    ok.on_tap = [&dialog] { dialog.submit(); };
+    std::string note = "a capture that is too long to be stored in place";
+    std::string result;
+    dialog.on_submit = [&ui = closing.ui, &dialog, &field, &result, note] {
+      result = std::string(field.text()) + note;
+      ui.remove(dialog);
+    };
+    closing.tap(field);
+    closing.ui.text("x");
+    if (by_key) closing.tap({380, keyboard.bounds().bottom() - 20});
+    else closing.tap(ok);
+    CHECK(result == "x" + note && closing.ui.children().size() == 1 && !closing.ui.focused());
+  }
 }
 
 void on_screen_keyboard() {

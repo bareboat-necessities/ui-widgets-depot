@@ -434,7 +434,7 @@ void NumberInput::draw(Frame& frame) {
     const bool less = part == Part::less;
     const Rect area{less ? bounds().x + 3 : bounds().right() - button_width, bounds().y + 3, button_width - 3, bounds().height - 6};
     const bool end = options_.value == (less ? options_.low : options_.high);
-    paint.box(area, detail::corner - 2, detail::touched(theme, detail::mix(theme.face, theme.text, 0.07f), pressed() && part_ == part, false));
+    paint.box(area, detail::corner - 2, detail::touched(theme, detail::mix(theme.face, theme.text, 0.14f), pressed() && part_ == part, false));
     const auto ink = theme.text.with_opacity(enabled() && !end ? 1 : detail::disabled_opacity);
     const float x = area.x + area.width / 2;
     paint.line({x - 7, middle}, {x + 7, middle}, 2.5f, ink);
