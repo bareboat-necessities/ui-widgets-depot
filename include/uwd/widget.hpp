@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -14,16 +15,26 @@
 namespace uwd {
 
 class Container;
+class Ui;
 class Widget;
 
-enum class Key : std::uint8_t { left, right, home, escape, plus, minus };
+enum class Key : std::uint8_t {
+  left, right, home, escape, plus, minus, // Charts and pages use these.
+  up, down, end, tab, enter, space, backspace, erase, select_all
+};
 
 // Positions are logical units in the space of Widget::bounds().
 struct Gesture {
   enum class Kind : std::uint8_t {
     press, tap, double_tap, long_press, // The finger is down for press and long_press.
     drag_begin, drag, drag_end,         // The widget that accepts drag_begin receives the others.
-    pinch, wheel, hover, leave, key
+    pinch, wheel, hover, leave, key,
+    // After a press the widget under the finger gets one of these, unless it accepts a drag itself:
+    release, // The finger went up. A widget that uses this gets no tap.
+    cancel,  // A drag, a pinch or a long press took the touch over.
+    hold,    // Repeats after a long press while its user returns true and the finger stays down.
+    focus, blur, // The keyboard now goes to this widget, or no longer does.
+    text         // Typed or pasted, for the widget with the focus.
   };
   Kind kind;
   Point position{};
@@ -32,6 +43,16 @@ struct Gesture {
   Point velocity{}; // Units per second, for drag_end.
   float scale = 1;  // Pinch factor since the previous event.
   Key key{};
+  bool shift = false;      // Held together with the key.
+  std::string_view text{}; // UTF-8, valid during the call.
+};
+
+enum class InputKind : std::uint8_t { text, number, password };
+
+// What a text field tells the on-screen keyboard and the platform.
+struct TextRequest {
+  InputKind kind = InputKind::text;
+  std::string_view selected{}; // For the clipboard.
 };
 
 // Everything a widget needs to draw one frame.
@@ -69,6 +90,9 @@ public:
   Widget& operator=(const Widget&) = delete;
 
   const Rect& bounds() const { return bounds_; }
+  Container* parent() const { return parent_; }
+  // The tree this widget is in, or null.
+  Ui* ui() const;
   void set_bounds(Rect bounds);
   bool visible() const { return visible_; }
   void set_visible(bool visible);
@@ -87,6 +111,13 @@ public:
 
   // Natural size, used for proportions by automatic layouts.
   virtual Point design_size() const { return {320, 250}; }
+  // Natural height at a given width, for columns and forms.
+  virtual float design_height(float /*width*/) const { return design_size().y; }
+
+  // Whether a tap or the Tab key gives this widget the keyboard.
+  virtual bool focusable() const { return false; }
+  // Text fields return a request, whether they have the focus or not.
+  virtual std::optional<TextRequest> text_request() const { return std::nullopt; }
 
   // These may remove the widget.
   std::function<void()> on_tap;
@@ -98,6 +129,11 @@ protected:
   // An override that removes its own widget must not touch it afterwards.
   virtual bool on_gesture(const Gesture& gesture);
   virtual void arrange() {}
+  // Call this when the natural size changes. Every ancestor arranges its children again.
+  void relayout();
+  // The height this widget now takes at the bottom of the Ui, for on-screen
+  // keyboards. Touching such a widget leaves the focus where it is.
+  virtual float docked_height(Rect /*area*/) const { return 0; }
   virtual Widget* hit(Point position);
   // The next frame wanted by this widget or its children.
   virtual TimePoint next_redraw() const { return redraw_at_; }
@@ -155,6 +191,8 @@ public:
   void adopt(std::unique_ptr<Widget> child);
   // Returns ownership, or null when the widget is not a child.
   std::unique_ptr<Widget> remove(Widget& child);
+  // Puts a child in front of the others.
+  void raise(Widget& child);
   std::span<const std::unique_ptr<Widget>> children() const { return children_; }
 
 protected:
@@ -166,8 +204,13 @@ protected:
   // Places a child without marking its position as chosen by the application.
   static void place(Widget& child, Rect bounds) { child.move_to(bounds); }
   static bool placed(const Widget& child) { return child.placed_; }
+  // Whether the Tab key may go to a child.
+  virtual bool reachable(const Widget& child) const { return shown(child); }
+  // Scrolls an area inside this container into view.
+  virtual void reveal(Rect /*area*/) {}
 
 private:
+  friend class Ui;
   bool shown(const Widget& child) const;
   std::vector<std::unique_ptr<Widget>> children_;
 };

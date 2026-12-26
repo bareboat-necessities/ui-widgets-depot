@@ -42,6 +42,9 @@ class Pages : public Container {
 public:
   std::size_t page() const { return page_; }
   void set_page(std::size_t page, bool animated = true);
+  // Without the dots only a swipe or the application changes the page.
+  void set_dots_visible(bool visible);
+  std::function<void(std::size_t)> on_change; // After every change of the page.
   static constexpr float dots_height = 32;
 
 protected:
@@ -51,6 +54,8 @@ protected:
 
 private:
   void slide(float offset);
+  float strip_height() const { return dots_ && children().size() > 1 ? dots_height : 0; }
+  bool dots_ = true;
   float offset_ = 0; // Horizontal shift of the current page, as a share of the width.
   bool settling_ = false;
   TimePoint slid_at_{};

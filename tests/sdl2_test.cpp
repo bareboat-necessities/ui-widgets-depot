@@ -69,6 +69,44 @@ int main() {
   CHECK(!mouse(SDL_MOUSEBUTTONDOWN, 100, 200, SDL_TOUCH_MOUSEID) && !finger(SDL_FINGERDOWN, 0.125f, y));
   CHECK(!mouse(SDL_MOUSEBUTTONUP, 100, 200, SDL_TOUCH_MOUSEID) && !finger(SDL_FINGERUP, 0.125f, y));
 
+  // The keyboard, typed text and the clipboard.
+  auto& field = ui.add<TextInput>();
+  field.set_bounds({0, 0, 200, 48});
+  const auto press = [&](SDL_Keycode code, int modifiers = KMOD_NONE) {
+    SDL_Event event{};
+    event.type = SDL_KEYDOWN;
+    event.key.keysym.sym = code;
+    event.key.keysym.mod = static_cast<Uint16>(modifiers);
+    return input.handle(event);
+  };
+  const auto type = [&](const char* text) {
+    SDL_Event event{};
+    event.type = SDL_TEXTINPUT;
+    SDL_strlcpy(event.text.text, text, sizeof(event.text.text));
+    return input.handle(event);
+  };
+  SDL_StopTextInput();
+  CHECK(!type("a") && !press(SDLK_a) && !press(SDLK_AC_BACK));
+  CHECK(finger(SDL_FINGERDOWN, 0.625f, 0.05f) && finger(SDL_FINGERUP, 0.625f, 0.05f) && SDL_IsTextInputActive());
+  CHECK(press(SDLK_a) && type("né") && field.text() == "né");
+  CHECK(!press(SDLK_F1) && !press(SDLK_q, KMOD_LCTRL)); // Still the application's.
+  CHECK(press(SDLK_LEFT, KMOD_LSHIFT) && press(SDLK_x, KMOD_LCTRL) && field.text() == "n");
+  CHECK(press(SDLK_v, KMOD_LCTRL) && press(SDLK_v, KMOD_LCTRL) && field.text() == "néé");
+  CHECK(press(SDLK_a, KMOD_LCTRL) && press(SDLK_BACKSPACE) && field.text().empty());
+  CHECK(press(SDLK_x, KMOD_LCTRL) && field.text().empty()); // Nothing is selected.
+  ui.focus(nullptr);
+  CHECK(!SDL_IsTextInputActive() && !type("a") && !press(SDLK_a));
+  SDL_StartTextInput(); // The application's own, which stays on.
+  ui.focus(&field);
+  ui.focus(nullptr);
+  CHECK(SDL_IsTextInputActive());
+  ui.remove(field);
+  CHECK(finger(SDL_FINGERDOWN, x, y));
+  SDL_Event background{};
+  background.type = SDL_APP_WILLENTERBACKGROUND;
+  CHECK(!input.handle(background) && !finger(SDL_FINGERUP, x, y));
+  CHECK(sdl2_display_scale(window) == 1);
+
   SDL_Event other{};
   other.type = SDL_USEREVENT;
   CHECK(!input.handle(other));

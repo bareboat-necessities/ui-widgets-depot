@@ -1,0 +1,126 @@
+#include "uwd/controls/form.hpp"
+
+#include "controls/style.hpp"
+#include "uwd/controls/text_input.hpp"
+#include "uwd/ui.hpp"
+
+#include <algorithm>
+
+namespace uwd {
+
+class Form::Field : public Container {
+public:
+  Field(Label label, std::unique_ptr<Widget> widget) : label_(std::move(label)) {
+    set_touch_enabled(false);
+    adopt(std::move(widget));
+  }
+
+  // Null once the application has removed it.
+  Widget* widget() const { return children().empty() ? nullptr : children().front().get(); }
+
+  void set_error(Label error) {
+    const bool resized = error.empty() != error_.empty();
+    error_ = std::move(error);
+    invalidate();
+    if (!resized) return;
+    arrange();
+    relayout();
+  }
+
+  Validator validator;
+
+  Point design_size() const override { return {widget() ? widget()->design_size().x : 0, design_height(320)}; }
+  float design_height(float width) const override {
+    const float content = widget() ? widget()->design_height(field_width(width)) : 0;
+    return (above(width) ? label_height : 0) + content + (error_.empty() ? 0 : error_height);
+  }
+
+protected:
+  void arrange() override {
+    set_visible(widget() && widget()->visible()); // The label goes with its field.
+    if (!widget()) return;
+    const auto area = bounds();
+    const float width = field_width(area.width), top = above(area.width) ? label_height : 0;
+    place(*widget(), {area.right() - width, area.y + top, width, std::max(0.0f, area.height - top - (error_.empty() ? 0 : error_height))});
+  }
+
+  void draw(Frame& frame) override {
+    Container::draw(frame);
+    if (!widget()) return;
+    const auto& theme = frame.theme;
+    const auto area = bounds(), field = widget()->bounds();
+    const auto label = label_.in(frame.language());
+    if (above(area.width))
+      frame.paint.text(label, {area.x + 2, area.y + label_height / 2}, 15, theme.muted, Align::left, false, area.width);
+    else // On the line of the field's first row.
+      frame.paint.text(label, {area.x + 4, field.y + std::min(field.height, Control::touch_height) / 2}, detail::text_size, theme.text,
+                       Align::left, false, std::max(1.0f, field.x - area.x - 16));
+    const auto error = error_.in(frame.language());
+    if (!error.empty())
+      frame.paint.text(error, {field.x + 2, field.bottom() + error_height / 2}, 14, theme.red, Align::left, false, field.width);
+    frame.readout(error.empty() ? label : Text(label).add(": ").add(error));
+  }
+
+private:
+  static constexpr float label_height = 26, error_height = 24;
+  bool above(float width) const { return !label_.empty() && width < wide; }
+  float field_width(float width) const { return label_.empty() || above(width) ? width : width * 0.62f; }
+
+  Label label_, error_;
+};
+
+void Form::adopt_field(Label label, std::unique_ptr<Widget> widget) { adopt(std::make_unique<Field>(std::move(label), std::move(widget))); }
+
+Form::Field* Form::find(const Widget& field) const {
+  for (const auto& child : children())
+    if (auto* row = dynamic_cast<Field*>(child.get()); row && row->widget() == &field) return row;
+  return nullptr;
+}
+
+void Form::set_validator(const Widget& field, Validator validator) {
+  if (auto* row = find(field)) row->validator = std::move(validator);
+}
+
+void Form::set_error(const Widget& field, Label error) {
+  if (auto* row = find(field)) row->set_error(std::move(error));
+}
+
+bool Form::validate() {
+  Widget* first = nullptr;
+  for (const auto& child : children()) {
+    auto* row = dynamic_cast<Field*>(child.get());
+    if (!row || !row->visible()) continue;
+    auto error = row->validator ? row->validator() : Label();
+    if (!error.empty() && !first) first = row->widget();
+    row->set_error(std::move(error));
+  }
+  if (!first) return true;
+  reveal(first->bounds());
+  if (auto* root = ui(); root && first->focusable()) root->focus(first);
+  return false;
+}
+
+bool Form::submit() {
+  if (auto* root = ui()) root->focus(nullptr);
+  if (!validate()) return false;
+  if (const auto callback = on_submit) callback();
+  return true;
+}
+
+bool Form::on_gesture(const Gesture& gesture) {
+  if (gesture.kind != Gesture::Kind::key || gesture.key != Key::enter) return ScrollView::on_gesture(gesture);
+  auto* root = ui();
+  if (!root) return false;
+  bool passed = false;
+  for (const auto& child : children()) {
+    const auto* row = dynamic_cast<const Field*>(child.get());
+    auto* input = row && row->visible() ? dynamic_cast<LineInput*>(row->widget()) : nullptr;
+    if (!input) continue;
+    if (passed && input->enabled()) return root->focus(input), true;
+    passed |= input == root->focused();
+  }
+  if (passed) submit();
+  return passed;
+}
+
+} // namespace uwd

@@ -354,7 +354,7 @@ void compare(const Gpu& gpu) {
   std::uint32_t frame = 0;
   for (int theme = 0; theme < 3; ++theme) {
     ui.set_language(std::array{uwd::Language::en, uwd::Language::ar, uwd::Language::ja}[static_cast<std::size_t>(theme)]);
-    for (std::size_t page = 0; page < 5; ++page) {
+    for (const std::size_t page : {5, 0, 1, 2, 3, 4}) { // The checks below need the panels of the last one.
       demo.pages().set_page(page, false);
       ui.update(now += Demo::interval);
       const auto found = compare_pixels(ui.draw_list(), host.render(renderer, frame, ui.draw_list(), {}));

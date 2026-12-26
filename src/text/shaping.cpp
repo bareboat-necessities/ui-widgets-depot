@@ -76,7 +76,7 @@ char32_t mirrored(char32_t code) {
   return at == std::u32string_view::npos ? code : pairs[at ^ 1];
 }
 
-std::size_t join(std::span<char32_t> line) {
+std::size_t join(std::span<char32_t> line, std::span<Origin> origins) {
   const auto joins_next = [](char32_t code) {
     const auto* letter = find_letter(code);
     return code == tatweel || code == joiner || (letter && letter->forms == 4);
@@ -88,6 +88,7 @@ std::size_t join(std::span<char32_t> line) {
   char32_t previous = 0; // As it was before joining.
   std::size_t count = 0;
   for (std::size_t i = 0; i < line.size(); ++i) {
+    if (!origins.empty()) origins[count] = origins[i];
     const char32_t code = line[i];
     char32_t shown = code;
     if (const auto* letter = find_letter(code)) {
@@ -120,11 +121,17 @@ bool needs_shaping(std::string_view text) {
   return false;
 }
 
-std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t> line) {
+std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t> line, std::span<Origin> origins) {
   std::size_t count = 0;
-  while (!text.empty() && count < line.size())
-    if (const auto code = next_character(text); !mark(code)) line[count++] = code;
-  count = join(line.first(count));
+  const auto size = text.size();
+  while (!text.empty() && count < line.size()) {
+    const auto offset = static_cast<std::uint32_t>(size - text.size());
+    const auto code = next_character(text);
+    if (mark(code)) continue;
+    if (!origins.empty()) origins[count].offset = offset;
+    line[count++] = code;
+  }
+  count = join(line.first(count), origins);
 
   LineBuffer<Class> class_buffer(count);
   const auto classes = class_buffer.span();
@@ -185,16 +192,23 @@ std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t>
     const int level = classes[i] == Class::right ? 1 : classes[i] == Class::number || right_to_left ? 2 : 0;
     levels[i] = static_cast<std::uint8_t>(level);
     if (levels[i] % 2 != 0) line[i] = mirrored(line[i]);
+    if (!origins.empty()) origins[i].right_to_left = levels[i] % 2 != 0;
   }
   for (std::uint8_t level = 2; level > 0; --level)
     for (std::size_t i = 0; i < count;) {
       const auto begin = i;
       while (i < count && levels[i] >= level) ++i;
       std::reverse(line.begin() + static_cast<std::ptrdiff_t>(begin), line.begin() + static_cast<std::ptrdiff_t>(i));
+      if (!origins.empty()) std::reverse(origins.begin() + static_cast<std::ptrdiff_t>(begin), origins.begin() + static_cast<std::ptrdiff_t>(i));
       if (i == begin) ++i;
     }
-  const auto shown = std::remove_if(line.begin(), line.begin() + static_cast<std::ptrdiff_t>(count), control);
-  return static_cast<std::size_t>(shown - line.begin());
+  std::size_t shown = 0;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (control(line[i])) continue;
+    if (!origins.empty()) origins[shown] = origins[i];
+    line[shown++] = line[i];
+  }
+  return shown;
 }
 
 } // namespace uwd::detail

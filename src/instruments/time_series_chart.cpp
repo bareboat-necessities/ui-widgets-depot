@@ -684,8 +684,8 @@ bool TimeSeriesChart::on_gesture(const Gesture& gesture) {
           move_cursor(std::clamp(cursor_fraction_.value_or(0.5) + (gesture.key == Key::left ? -0.025 : 0.025), 0.0, 1.0));
           touch_view();
           return true;
+        default: return false;
       }
-      return false;
     default: return MarineGauge::on_gesture(gesture);
   }
 }

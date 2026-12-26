@@ -101,6 +101,11 @@ void Widget::set_visible(bool visible) {
   invalidate();
   // The frame without this widget is due to its parent.
   if (parent_) static_cast<Widget*>(parent_)->invalidate();
+  relayout();
+}
+
+void Widget::relayout() {
+  for (Widget* ancestor = parent_; ancestor; ancestor = ancestor->parent_) ancestor->arrange();
 }
 
 void Widget::set_theme(std::shared_ptr<const Theme> theme) {
@@ -140,6 +145,14 @@ void Container::adopt(std::unique_ptr<Widget> child) {
   child->invalidate();
   children_.push_back(std::move(child));
   arrange();
+  relayout();
+}
+
+void Container::raise(Widget& child) {
+  const auto at = std::ranges::find(children_, &child, &std::unique_ptr<Widget>::get);
+  if (at == children_.end()) return;
+  std::rotate(at, at + 1, children_.end());
+  invalidate();
 }
 
 std::unique_ptr<Widget> Container::remove(Widget& child) {
@@ -152,6 +165,7 @@ std::unique_ptr<Widget> Container::remove(Widget& child) {
   child.parent_ = nullptr;
   invalidate();
   arrange();
+  relayout();
   return removed;
 }
 

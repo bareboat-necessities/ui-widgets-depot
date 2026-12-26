@@ -28,13 +28,14 @@ T& Demo::add(Grid& page, int span, Args&&... args) {
 }
 
 Demo::Demo(Ui& ui, TimePoint now, WallTime wall)
-    : ui_(ui), start_(now), next_motion_(now - 20s), next_environment_(now - 1h), now_(now), wall_(wall) {
+    : ui_(ui), start_(now), next_motion_(now - 20s), next_environment_(now - 1h), now_(now), wall_(wall), controls_(ui) {
   pages_ = &ui.add<Pages>();
   add_wind(pages_->add<Grid>());
   add_vessel(pages_->add<Grid>());
   add_motion(pages_->add<Grid>());
   add_weather(pages_->add<Grid>());
   add_water(pages_->add<Grid>());
+  tabs_ = &controls_.build(*pages_);
   update(now);
 }
 

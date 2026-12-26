@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
+#include <utility>
 
 namespace uwd {
 namespace {
@@ -17,6 +19,25 @@ TimePoint event_time(std::uint32_t timestamp) {
 
 } // namespace
 
+Sdl2Input::Sdl2Input(Ui& ui) : ui_(ui) {
+  ui_.on_text_focus = [this] { text_focus(); };
+}
+
+Sdl2Input::~Sdl2Input() {
+  ui_.on_text_focus = nullptr;
+  if (started_text_) SDL_StopTextInput();
+}
+
+float sdl2_display_scale(SDL_Window* window) {
+#ifdef __ANDROID__
+  float dpi = 0;
+  if (SDL_GetDisplayDPI(std::max(0, SDL_GetWindowDisplayIndex(window)), &dpi, nullptr, nullptr) == 0 && dpi > 0) return dpi / 160;
+#else
+  static_cast<void>(window);
+#endif
+  return 1;
+}
+
 int sdl2_wait_timeout(TimePoint wakeup, TimePoint now) {
   if (wakeup == TimePoint::max()) return -1;
   if (wakeup <= now) return 0;
@@ -25,6 +46,7 @@ int sdl2_wait_timeout(TimePoint wakeup, TimePoint now) {
 }
 
 void Sdl2Input::fit_window(SDL_Window* window, int framebuffer_width, float ui_scale) {
+  window_ = window;
   int width = 0, height = 0;
   SDL_GetWindowSize(window, &width, &height);
   if (width <= 0 || height <= 0) return;
@@ -80,6 +102,77 @@ bool Sdl2Input::wheel(const SDL_MouseWheelEvent& event) {
   return ui_.wheel(logical(static_cast<float>(x), static_cast<float>(y)), {direction * event.preciseX, direction * event.preciseY});
 }
 
+// Opens or closes the system's keyboard.
+void Sdl2Input::text_focus() {
+  if (!ui_.text_request()) {
+    if (std::exchange(started_text_, false)) SDL_StopTextInput();
+    return;
+  }
+  // The system moves the window so that this part stays above its keyboard.
+  const auto field = ui_.focused()->bounds();
+  const auto& whole = ui_.bounds();
+  if (!whole.empty()) {
+    const float x = area_.width / whole.width, y = area_.height / whole.height;
+    SDL_Rect area{static_cast<int>(area_.x + field.x * x), static_cast<int>(area_.y + field.y * y),
+                  static_cast<int>(field.width * x), static_cast<int>(field.height * y)};
+    SDL_SetTextInputRect(&area);
+  }
+  // A desktop has it on from the start, and the application may use it too. The user can close the
+  // keyboard of a phone, and then expects it back after a tap on the field.
+  if (SDL_IsTextInputActive() && !(window_ && SDL_HasScreenKeyboardSupport() && !SDL_IsScreenKeyboardShown(window_))) return;
+  if (!SDL_IsTextInputActive()) started_text_ = true;
+  SDL_StartTextInput();
+}
+
+bool Sdl2Input::key(const SDL_KeyboardEvent& event) {
+  const auto code = event.keysym.sym;
+  const auto modifiers = event.keysym.mod;
+  const bool shift = (modifiers & KMOD_SHIFT) != 0;
+  const auto request = ui_.text_request();
+  // Ctrl with Alt is AltGr on Windows, which types characters.
+  const bool command = ((modifiers & KMOD_CTRL) != 0 && (modifiers & KMOD_ALT) == 0) || (modifiers & KMOD_GUI) != 0;
+  if (request && command) {
+    switch (code) {
+      case SDLK_a: return ui_.key(Key::select_all);
+      case SDLK_c:
+      case SDLK_x:
+        if (request->selected.empty()) return true;
+        SDL_SetClipboardText(std::string(request->selected).c_str());
+        return code == SDLK_c || ui_.key(Key::backspace);
+      case SDLK_v:
+        if (char* text = SDL_GetClipboardText()) {
+          ui_.text(text);
+          SDL_free(text);
+        }
+        return true;
+      default: break;
+    }
+  }
+  switch (code) {
+    case SDLK_LEFT: return ui_.key(Key::left, shift);
+    case SDLK_RIGHT: return ui_.key(Key::right, shift);
+    case SDLK_UP: return ui_.key(Key::up, shift);
+    case SDLK_DOWN: return ui_.key(Key::down, shift);
+    case SDLK_HOME: return ui_.key(Key::home, shift);
+    case SDLK_END: return ui_.key(Key::end, shift);
+    case SDLK_TAB: return !command && (modifiers & KMOD_ALT) == 0 && ui_.key(Key::tab, shift);
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER: return (modifiers & KMOD_ALT) == 0 && ui_.key(Key::enter, shift);
+    case SDLK_SPACE: return ui_.key(Key::space, shift);
+    case SDLK_BACKSPACE: return ui_.key(Key::backspace, shift);
+    case SDLK_DELETE: return ui_.key(Key::erase, shift);
+    case SDLK_AC_BACK: // Android's back button.
+    case SDLK_ESCAPE: return ui_.key(Key::escape);
+    case SDLK_PLUS:
+    case SDLK_EQUALS:
+    case SDLK_KP_PLUS: return ui_.key(Key::plus);
+    case SDLK_MINUS:
+    case SDLK_KP_MINUS: return ui_.key(Key::minus);
+    // What a field is about to receive as text is no shortcut of the application.
+    default: return request && !command && code >= SDLK_SPACE && (code & SDLK_SCANCODE_MASK) == 0;
+  }
+}
+
 bool Sdl2Input::handle(const SDL_Event& event) {
   switch (event.type) {
     case SDL_FINGERDOWN:
@@ -95,19 +188,11 @@ bool Sdl2Input::handle(const SDL_Event& event) {
       return ui_.hover(position);
     }
     case SDL_MOUSEWHEEL: return event.wheel.which != SDL_TOUCH_MOUSEID && wheel(event.wheel);
-    case SDL_KEYDOWN:
-      switch (event.key.keysym.sym) {
-        case SDLK_LEFT: return ui_.key(Key::left);
-        case SDLK_RIGHT: return ui_.key(Key::right);
-        case SDLK_HOME: return ui_.key(Key::home);
-        case SDLK_ESCAPE: return ui_.key(Key::escape);
-        case SDLK_PLUS:
-        case SDLK_EQUALS:
-        case SDLK_KP_PLUS: return ui_.key(Key::plus);
-        case SDLK_MINUS:
-        case SDLK_KP_MINUS: return ui_.key(Key::minus);
-        default: return false;
-      }
+    case SDL_KEYDOWN: return key(event.key);
+    case SDL_TEXTINPUT: return ui_.text(event.text.text);
+    case SDL_APP_WILLENTERBACKGROUND: // Its fingers may lift unseen.
+      ui_.pointer_cancel();
+      return false;
     case SDL_WINDOWEVENT:
       if (event.window.event == SDL_WINDOWEVENT_LEAVE) ui_.hover_end();
       if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) ui_.pointer_cancel();

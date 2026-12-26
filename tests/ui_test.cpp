@@ -458,6 +458,31 @@ void steady_state_does_not_allocate(Language language) {
   round(200);
   CHECK(allocations.load() == before);
 }
+
+void controls_do_not_allocate(Language language) {
+  Ui ui;
+  ui.set_language(language);
+  ui.set_viewport(400, 600);
+  ControlsDemo demo(ui);
+  auto& tabs = demo.build(ui);
+  ui.add<Keyboard>();
+  auto now = t0;
+  for (std::size_t tab = 0; tab < 3; ++tab) {
+    tabs.set_tab(tab, false);
+    if (tab == 0) ui.key(Key::tab); // A text field with a caret that blinks, and the keyboard.
+    const auto draw = [&](int frames) {
+      for (int i = 0; i < frames; ++i) {
+        tabs.invalidate();
+        CHECK(ui.update(now += 100ms));
+      }
+    };
+    draw(20);
+    CHECK(ui.text_request().has_value() == (tab == 0));
+    const auto before = allocations.load();
+    draw(20);
+    CHECK(allocations.load() == before);
+  }
+}
 #endif
 
 } // namespace
@@ -478,6 +503,8 @@ int main() {
 #ifdef UWD_TEST_DEMO
   steady_state_does_not_allocate(Language::en);
   steady_state_does_not_allocate(Language::ar);
+  controls_do_not_allocate(Language::en);
+  controls_do_not_allocate(Language::ar);
 #endif
   return test::result();
 }

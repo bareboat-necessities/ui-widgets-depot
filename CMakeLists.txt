@@ -52,6 +52,17 @@ uwd_library(core
   src/ui/ui.cpp
   src/ui/widget.cpp
   src/layout/layout.cpp
+  src/layout/scroll_view.cpp
+  src/layout/stack.cpp
+  src/controls/button.cpp
+  src/controls/caption.cpp
+  src/controls/choices.cpp
+  src/controls/control.cpp
+  src/controls/form.cpp
+  src/controls/keyboard.cpp
+  src/controls/menu.cpp
+  src/controls/tabs.cpp
+  src/controls/text_input.cpp
   src/instruments/circular_gauge.cpp
   src/instruments/environment_gauges.cpp
   src/instruments/ins_gauges.cpp
@@ -75,7 +86,7 @@ if(UWD_BUILD_SDL2)
 endif()
 
 if(UWD_BUILD_EXAMPLES)
-  add_library(uwd_demo STATIC examples/demo.cpp)
+  add_library(uwd_demo STATIC examples/controls_demo.cpp examples/demo.cpp)
   uwd_configure(uwd_demo)
   target_include_directories(uwd_demo PUBLIC examples)
   target_link_libraries(uwd_demo PUBLIC uwd::core)

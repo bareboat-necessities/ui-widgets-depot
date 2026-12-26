@@ -8,19 +8,28 @@
 
 namespace uwd {
 
+// Space at the edges of a screen.
+struct Insets {
+  float left = 0, top = 0, right = 0, bottom = 0;
+  bool operator==(const Insets&) const = default;
+};
+
 // The root of a widget tree. It turns pointer input into gestures and records
 // a draw list only when something changed. It owns no thread, timer or window:
 //
 //   if (ui.update(ReadingClock::now())) upload and draw ui.draw_list();
 //   wait for input until ui.next_wakeup();
 //
-// A child that has no bounds of its own fills the viewport.
+// A child that has no bounds of its own fills the viewport, apart from the
+// insets and an on-screen Keyboard.
 class Ui final : public Container {
 public:
   Ui() { set_touch_enabled(false); }
 
   // Logical size, and framebuffer pixels per logical unit.
   void set_viewport(float width, float height, float pixel_ratio = 1);
+  // The parts behind a phone's notch, rounded corners and system bars.
+  void set_insets(Insets insets);
   void set_theme(const Theme& theme);
   const Theme& theme() const { return *root_theme_; }
   // The language of the instruments' own texts, which may change at any time. English is the default.
@@ -45,10 +54,24 @@ public:
   bool hover(Point position); // A mouse without a pressed button.
   void hover_end();
   bool wheel(Point position, Point steps);
-  bool key(Key key); // Goes to the widget touched last.
+  // Goes to the widget with the focus, or else the one touched last. Tab moves the focus.
+  bool key(Key key, bool shift = false);
+  // Typed or pasted text. Returns whether a text field used it.
+  bool text(std::string_view text);
+
+  // The keyboard goes to this widget, or to none for null. A tap does the same.
+  void focus(Widget* widget);
+  Widget* focused() const { return focus_; }
+  // Whether the keyboard moved the focus last, so that widgets should show who has it.
+  bool focus_visible() const { return focus_visible_; }
+  // The text field with the focus. Adapters show the system's keyboard for it.
+  std::optional<TextRequest> text_request() const { return focus_ ? focus_->text_request() : std::nullopt; }
+  // Called when another text field gets the focus, when it is tapped again and when none has it any more.
+  std::function<void()> on_text_focus;
 
   static constexpr float drag_threshold = 10;
   static constexpr auto long_press_delay = std::chrono::milliseconds(500);
+  static constexpr auto hold_interval = std::chrono::milliseconds(80);
   static constexpr auto double_tap_delay = std::chrono::milliseconds(300);
 
 private:
@@ -64,13 +87,21 @@ private:
   // Offers a gesture to a widget and its ancestors, and returns whether one
   // used it. The user is null if it removed itself.
   bool dispatch(Widget* target, const Gesture& gesture, Widget** user = nullptr);
+  // Offers it to one widget only. The widget is null afterwards if it was removed.
+  bool send(Widget*& target, const Gesture& gesture);
+  void cancel_press();
   void end_drag();
+  bool docked(const Widget* widget) const;
+  bool on_display(const Widget* widget) const;
+  Widget* neighbour(bool backwards) const;
+  void focus_changed(); // Shows it, and tells the keyboards.
   bool ignore(std::int64_t id);
   bool forget(std::int64_t id);
 
   DrawList list_;
   std::shared_ptr<const Theme> root_theme_ = std::make_shared<Theme>();
   float pixel_ratio_ = 1;
+  Insets insets_;
   Language language_ = Language::en;
   bool background_ = true;
 
@@ -79,11 +110,16 @@ private:
   Phase phase_ = Phase::idle;
   Widget* target_ = nullptr;
   Widget* owner_ = nullptr; // Accepted the drag or pinch.
+  Widget* touched_ = nullptr; // Last.
   Widget* focus_ = nullptr;
+  Widget* holder_ = nullptr; // Used the long press, and repeats while the finger stays down.
+  bool pressing_ = false;    // The target has neither a release nor a cancel yet.
+  bool focus_visible_ = false;
+  bool typing_ = false; // A text field had the focus when it last changed.
   Widget* hovered_ = nullptr;
   Widget* tapped_on_ = nullptr; // The first half of a double tap.
   std::vector<Widget*> dispatching_; // Null once a callback has removed the widget.
-  TimePoint pressed_at_{}, moved_at_{}, tapped_at_ = TimePoint::min();
+  TimePoint pressed_at_{}, held_at_{}, moved_at_{}, tapped_at_ = TimePoint::min();
   Point tapped_{}, velocity_{};
   float spread_ = 0;
 };
