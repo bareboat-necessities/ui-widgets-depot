@@ -1,0 +1,54 @@
+name: Sanitizers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {sanitizer: address, name: ASan and UBSan with GCC}
+          - {sanitizer: undefined, name: UBSan}
+          - {sanitizer: leak, name: LSan}
+          - {sanitizer: thread, name: TSan}
+          - {sanitizer: memory, name: MSan}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang libclang-rt-dev llvm libsdl2-dev libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+      - name: Keep the instrumented libc++
+        if: matrix.sanitizer == 'memory'
+        uses: actions/cache@v4
+        with:
+          path: build-sanitize/libcxx
+          key: libcxx-msan-ubuntu-24.04-${{ hashFiles('tools/sanitize.sh') }}
+      - name: Build and test
+        run: tools/sanitize.sh ${{ matrix.sanitizer }}
+      - name: Random input from new seeds
+        # The log ends with the seed that failed. Run the test with it to get the same input.
+        run: build-sanitize/${{ matrix.sanitizer }}/tests/uwd_random_test ${{ github.run_number }}000 100
+      - name: Use the installed package
+        if: matrix.sanitizer == 'address'
+        run: |
+          cmake build-sanitize/address -DCMAKE_INSTALL_PREFIX="$PWD/installed" -DCMAKE_INSTALL_INCLUDEDIR=other-headers
+          cmake --install build-sanitize/address
+          cmake -S tests/consumer -B build-consumer -G Ninja -DCMAKE_PREFIX_PATH="$PWD/installed" -DCMAKE_CXX_FLAGS=-D_GLIBCXX_DEBUG
+          cmake --build build-consumer
+          build-consumer/consumer

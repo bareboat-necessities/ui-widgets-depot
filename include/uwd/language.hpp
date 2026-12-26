@@ -24,7 +24,7 @@ std::string_view language_code(Language language);
 std::optional<Language> find_language(std::string_view locale);
 constexpr bool right_to_left(Language language) { return language == Language::ar || language == Language::fa; }
 
-// The texts that the instruments show. src/messages.inc has the translations.
+// The texts that the instruments show. src/text/messages.inc has the translations.
 enum class Message : std::uint8_t {
   // Data quality
   estimated_short,

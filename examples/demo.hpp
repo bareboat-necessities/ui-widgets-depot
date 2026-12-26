@@ -1,8 +1,9 @@
 #pragma once
 
+#include "controls_demo.hpp"
 #include "uwd/uwd.hpp"
 
-// Five pages of simulated instruments, shared by the showcase and the snapshot tool.
+// Five pages of simulated instruments and one of controls, shared by the showcase and the snapshot tool.
 class Demo {
 public:
   using WallTime = uwd::TimeSeriesChart::WallTime;
@@ -12,6 +13,7 @@ public:
   // Feeds every instrument with the simulation's state at this time.
   void update(uwd::TimePoint now);
   uwd::Pages& pages() { return *pages_; }
+  uwd::Tabs& tabs() { return *tabs_; } // On the last page.
   // Dusk, day and night in turn. A long press on any instrument does the same.
   void next_theme();
 
@@ -33,6 +35,8 @@ private:
   WallTime wall_;
 
   uwd::Pages* pages_{};
+  ControlsDemo controls_;
+  uwd::Tabs* tabs_{};
   uwd::WindInstrumentPanel* wind_{};
   uwd::WaveDirectionGauge* waves_{};
   uwd::CompassGauge* compass_{};

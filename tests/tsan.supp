@@ -1,0 +1,2 @@
+# Mesa's software driver, which is built without ThreadSanitizer.
+race:libvulkan_lvp.so

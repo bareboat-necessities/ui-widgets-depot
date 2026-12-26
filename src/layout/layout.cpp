@@ -9,22 +9,31 @@ namespace uwd {
 void Grid::set_columns(int columns) {
   columns_ = std::max(0, columns);
   arrange();
+  invalidate();
 }
 
 void Grid::set_gap(float gap) {
   gap_ = std::isfinite(gap) ? std::max(0.0f, gap) : 0;
   arrange();
+  invalidate();
 }
 
 void Grid::set_padding(float padding) {
   padding_ = std::isfinite(padding) ? std::max(0.0f, padding) : 0;
   arrange();
+  invalidate();
 }
 
 void Grid::set_span(const Widget& child, int span) {
   std::erase_if(spans_, [&](const auto& entry) { return entry.first == &child; });
   if (span > 1) spans_.emplace_back(&child, span);
   arrange();
+  invalidate();
+}
+
+void Grid::detached(Widget& widget) {
+  std::erase_if(spans_, [&](const auto& entry) { return entry.first == &widget; });
+  Container::detached(widget);
 }
 
 int Grid::span_of(const Widget& child, int columns) const {
@@ -93,7 +102,7 @@ void Grid::arrange() {
 
 void Pages::arrange() {
   if (page_ >= children().size()) page_ = children().empty() ? 0 : children().size() - 1;
-  const float height = std::max(0.0f, bounds().height - (children().size() > 1 ? dots_height : 0));
+  const float height = std::max(0.0f, bounds().height - strip_height());
   for (std::size_t i = 0; i < children().size(); ++i) {
     const float shift = static_cast<float>(i) - static_cast<float>(page_) + offset_;
     place(*children()[i], {bounds().x + shift * bounds().width, bounds().y, bounds().width, height});
@@ -114,6 +123,13 @@ void Pages::set_page(std::size_t page, bool animated) {
   // A jump over several pages slides by one.
   slide(animated ? std::clamp(offset_ + step, -0.999f, 0.999f) : 0);
   invalidate();
+  if (const auto callback = on_change) callback(page);
+}
+
+void Pages::set_dots_visible(bool visible) {
+  dots_ = visible;
+  arrange();
+  invalidate();
 }
 
 void Pages::draw(Frame& frame) {
@@ -132,7 +148,7 @@ void Pages::draw(Frame& frame) {
   } else {
     Container::draw(frame);
   }
-  if (children().size() < 2) return;
+  if (strip_height() == 0) return;
   const float middle = bounds().x + bounds().width / 2, y = bounds().bottom() - dots_height / 2;
   for (std::size_t i = 0; i < children().size(); ++i) {
     const float x = middle + (static_cast<float>(i) - static_cast<float>(children().size() - 1) / 2) * 24;
@@ -167,7 +183,7 @@ bool Pages::on_gesture(const Gesture& gesture) {
       return true;
     }
     case Gesture::Kind::tap: {
-      if (gesture.position.y < bounds().bottom() - dots_height) return Container::on_gesture(gesture);
+      if (gesture.position.y < bounds().bottom() - strip_height()) return Container::on_gesture(gesture);
       // Either side of the strip steps by a page, a larger target than the dots.
       if (gesture.position.x < bounds().x + bounds().width / 2) set_page(page_ > 0 ? page_ - 1 : 0);
       else set_page(std::min(page_ + 1, last));

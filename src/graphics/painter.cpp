@@ -1,6 +1,6 @@
 #include "uwd/painter.hpp"
 
-#include "shaping.hpp"
+#include "text/shaping.hpp"
 
 #include <algorithm>
 #include <atomic>

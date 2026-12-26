@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compiles shaders/ to src/shaders.inc, which is committed so that builds need no shader compiler.
+"""Compiles shaders/ to src/vulkan/shaders.inc, which is committed so that builds need no shader compiler.
 
 Needs glslangValidator and, for smaller code, spirv-opt.
 """
@@ -23,4 +23,4 @@ with tempfile.TemporaryDirectory() as directory:
         output.append(f"constexpr std::uint32_t {name.replace('.', '_')}[]{{")
         output += ["  " + ", ".join(words[i:i + 10]) + "," for i in range(0, len(words), 10)]
         output.append("};\n")
-(root / "src" / "shaders.inc").write_text("\n".join(output), encoding="utf-8", newline="\n")
+(root / "src" / "vulkan" / "shaders.inc").write_text("\n".join(output), encoding="utf-8", newline="\n")

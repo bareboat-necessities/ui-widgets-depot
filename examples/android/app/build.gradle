@@ -1,0 +1,41 @@
+// The showcase as an Android app. SDL's sources are expected in ../SDL, or in
+// the directory given with -PsdlDir=.
+plugins {
+    id 'com.android.application'
+}
+
+def sdl = file(findProperty('sdlDir') ?: "$rootDir/SDL")
+if (!new File(sdl, 'CMakeLists.txt').exists())
+    throw new GradleException("No SDL2 sources in $sdl. See the README.")
+
+android {
+    namespace 'io.github.bareboat_necessities.uwd.showcase'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24 // The first with Vulkan.
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DSDL_DIR=$sdl", '-DANDROID_STL=c++_shared'
+                targets 'SDL2', 'showcase'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'CMakeLists.txt'
+        }
+    }
+    sourceSets {
+        main.java.srcDirs = ["$sdl/android-project/app/src/main/java"]
+    }
+    lint {
+        abortOnError false // It would mostly judge SDL.
+    }
+}

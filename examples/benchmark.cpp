@@ -35,7 +35,7 @@ int main() {
   Ui ui;
   ui.set_viewport(1024, 600);
   Demo demo(ui, ReadingClock::now(), std::chrono::system_clock::now());
-  static constexpr const char* names[]{"wind", "vessel", "motion", "weather", "water"};
+  static constexpr const char* names[]{"wind", "vessel", "motion", "weather", "water", "controls"};
   std::size_t instruments = 0;
   for (std::size_t page = 0; page < std::size(names); ++page) {
     demo.pages().set_page(page, false);
@@ -47,12 +47,13 @@ int main() {
       times.push_back(std::chrono::duration<double, std::micro>(ReadingClock::now() - start).count());
     }
     std::ranges::sort(times);
-    const auto& grid = static_cast<const Grid&>(*demo.pages().children()[page]);
-    instruments += grid.children().size();
+    const auto* grid = dynamic_cast<const Grid*>(demo.pages().children()[page].get()); // Not the controls.
+    const auto count = grid ? grid->children().size() : 0;
+    instruments += count;
     const auto shapes = ui.draw_list().primitives().size();
     std::printf("%-8s %2zu instruments  %6.1f us median  %6.1f us 99th percentile  %5zu shapes (%zu KiB)  %zu draw calls\n",
-                names[page], grid.children().size(), times[times.size() / 2], times[times.size() * 99 / 100], shapes,
+                names[page], count, times[times.size() / 2], times[times.size() * 99 / 100], shapes,
                 shapes * sizeof(Primitive) / 1024, ui.draw_list().commands().size());
   }
-  std::printf("heap for all %zu instruments and the draw list: %zu KiB\n", instruments, heap / 1024);
+  std::printf("heap for all %zu instruments, the controls and the draw list: %zu KiB\n", instruments, heap / 1024);
 }

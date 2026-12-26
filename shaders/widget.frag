@@ -1,7 +1,7 @@
 #version 450
 
 // Coverage from signed distances in framebuffer pixels. The software renderer
-// in src/software_renderer.cpp evaluates the same expressions.
+// in src/graphics/software_renderer.cpp evaluates the same expressions.
 
 layout(location = 0) in vec2 local;
 layout(location = 1) flat in vec4 shapeA;

@@ -5,3 +5,7 @@ build*/
 CMakeUserPresets.json
 compile_commands.json
 __pycache__/
+examples/android/SDL/
+.gradle/
+.cxx/
+local.properties
