@@ -27,6 +27,11 @@ void Grid::set_span(const Widget& child, int span) {
   arrange();
 }
 
+void Grid::detached(Widget& widget) {
+  std::erase_if(spans_, [&](const auto& entry) { return entry.first == &widget; });
+  Container::detached(widget);
+}
+
 int Grid::span_of(const Widget& child, int columns) const {
   const auto entry = std::ranges::find(spans_, &child, &std::pair<const Widget*, int>::first);
   return entry != spans_.end() ? std::min(entry->second, columns) : 1;

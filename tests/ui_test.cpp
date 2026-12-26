@@ -17,6 +17,7 @@ namespace {
 std::atomic<std::size_t> allocations{0};
 }
 
+#ifndef UWD_TEST_SANITIZED // The sanitizers have their own, and check that new and delete match.
 void* operator new(std::size_t size) {
   ++allocations;
   if (void* memory = std::malloc(size ? size : 1)) return memory;
@@ -29,6 +30,7 @@ void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete(void* memory, const std::nothrow_t&) noexcept { std::free(memory); }
+#endif
 
 using namespace uwd;
 using namespace std::chrono_literals;

@@ -7,7 +7,11 @@ option(UWD_BUILD_EXAMPLES "Build the snapshot tool and, with Vulkan and SDL2, th
 option(UWD_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 option(UWD_INSTALL "Add the install rules" ${PROJECT_IS_TOP_LEVEL})
 option(UWD_WERROR "Treat compiler warnings as errors" OFF)
-option(UWD_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
+set(UWD_SANITIZE "" CACHE STRING
+    "Sanitizers to build with, such as address,undefined (the same as ON), leak, thread or memory")
+if(UWD_SANITIZE STREQUAL "ON")
+  set(UWD_SANITIZE address,undefined)
+endif()
 
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -26,8 +30,12 @@ function(uwd_configure target)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion $<$<BOOL:${UWD_WERROR}>:-Werror>)
   endif()
   if(UWD_SANITIZE)
-    target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
-    target_link_options(${target} PUBLIC -fsanitize=address,undefined) # Applications need the runtime too.
+    set(checks ${UWD_SANITIZE})
+    if(checks MATCHES "undefined")
+      string(APPEND checks ",float-cast-overflow") # Not part of "undefined".
+    endif()
+    target_compile_options(${target} PRIVATE -fsanitize=${checks} -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    target_link_options(${target} PUBLIC -fsanitize=${UWD_SANITIZE}) # Applications need the runtime too.
   endif()
 endfunction()
 
@@ -92,7 +100,11 @@ if(UWD_BUILD_EXAMPLES)
   uwd_configure(uwd_demo)
   target_include_directories(uwd_demo PUBLIC examples)
   target_link_libraries(uwd_demo PUBLIC uwd::core)
-  foreach(name IN ITEMS snapshot benchmark)
+  set(uwd_tools snapshot)
+  if(NOT UWD_SANITIZE) # The benchmark counts allocations in place of the sanitizers.
+    list(APPEND uwd_tools benchmark)
+  endif()
+  foreach(name IN LISTS uwd_tools)
     add_executable(${name} examples/${name}.cpp)
     uwd_configure(${name})
     target_link_libraries(${name} PRIVATE uwd_demo)

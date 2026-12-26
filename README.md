@@ -231,6 +231,18 @@ python3 tools/compile_shaders.py     # After changing shaders/.
 
 The tests compare Vulkan's output with the software renderer and run the validation layer when it is installed. `tools/bake_font.py` regenerates the font, which is needed when a translation uses a new Chinese, Japanese or Korean character. A test reports missing ones.
 
+`tools/sanitize.sh` builds the tests with a sanitizer and runs them, on Linux with Clang and GCC. CI does the same for every pull request.
+
+```sh
+tools/sanitize.sh address     # Use after free, out of bounds, leaks, invalid iterators.
+tools/sanitize.sh undefined   # Null and misaligned pointers, overflows, casts.
+tools/sanitize.sh leak        # Leaks alone.
+tools/sanitize.sh thread      # Data races between widget trees on different threads.
+tools/sanitize.sh memory      # Uninitialized reads. Builds an instrumented libc++ first.
+```
+
+After the tests, `build-sanitize/address/tests/uwd_random_test 1000 500` tries 500 more random widget trees, starting with seed 1000.
+
 ## Licence
 
 [MIT](LICENSE). The font data comes from [Montserrat](https://github.com/JulietaUla/Montserrat) and [Noto Sans](https://github.com/notofonts) under the SIL Open Font License, with the copyright notices of [Montserrat](third_party/montserrat/OFL.txt) and [Noto](third_party/noto/OFL.txt).

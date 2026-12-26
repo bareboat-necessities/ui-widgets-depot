@@ -15,6 +15,10 @@
 #include <string>
 #include <string_view>
 
+#if defined(UWD_TEST_SANITIZED) && defined(__linux__)
+#include <dlfcn.h>
+#endif
+
 namespace {
 
 constexpr std::uint32_t width = 1024, height = 600;
@@ -72,6 +76,10 @@ struct Gpu {
     }
     vkEnumeratePhysicalDevices(instance, &count, nullptr);
     if (count == 0) return false;
+#if defined(UWD_TEST_SANITIZED) && defined(__linux__)
+    // Keeps Mesa's driver in memory until the end, where lsan.supp then recognizes its leaks.
+    dlopen("libvulkan_lvp.so", RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE);
+#endif
     count = 1;
     vkEnumeratePhysicalDevices(instance, &count, &physical);
     VkPhysicalDeviceProperties properties;

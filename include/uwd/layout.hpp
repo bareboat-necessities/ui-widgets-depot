@@ -20,6 +20,7 @@ public:
 
 protected:
   void arrange() override;
+  void detached(Widget& widget) override;
 
 private:
   struct Row {
