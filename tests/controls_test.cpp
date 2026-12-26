@@ -701,6 +701,68 @@ void options_change_while_in_use() {
   CHECK(screen.ui.children().size() == count && !dropdown.selection() && changes == 0);
 }
 
+// A menu may outlive the options that it shows.
+void choices_from_old_menus() {
+  Screen screen;
+  auto& column = screen.ui.add<Column>();
+  auto& field = column.add<TextInput>();
+  auto& dropdown = column.add<Dropdown>(std::vector<Label>{"A", "B"});
+  int changes = 0;
+  dropdown.on_change = [&](std::size_t) { ++changes; };
+  const auto open = [&] {
+    screen.ui.focus(&dropdown);
+    screen.ui.key(Key::enter);
+  };
+  open();
+  open(); // A second one over the first.
+  CHECK(screen.ui.children().size() == 3);
+  dropdown.set_options({"B", "A"});
+  CHECK(screen.ui.children().size() == 1);
+  // A callback that changes the options after the tap, but before the choice counts.
+  screen.ui.focus(&dropdown);
+  screen.ui.key(Key::enter);
+  screen.ui.on_text_focus = [&] { dropdown.set_options({"C", "D"}); };
+  dynamic_cast<Menu&>(*screen.ui.children().back()).on_close = [&] { screen.ui.focus(&field); };
+  screen.ui.key(Key::down);
+  screen.ui.key(Key::enter);
+  CHECK(screen.ui.focused() == &field && screen.ui.children().size() == 1);
+  CHECK(!dropdown.selection() && changes == 0);
+}
+
+// What the user cannot see takes no input, also before the next frame.
+void hidden_fields_take_no_input() {
+  Screen screen;
+  auto& pages = screen.ui.add<Pages>();
+  auto& input = pages.add<Column>().add<TextInput>("secret");
+  pages.add<Column>();
+  int notified = 0;
+  screen.ui.on_text_focus = [&] { ++notified; };
+  const auto type = [&] {
+    input.set_visible(true);
+    pages.set_page(0, false);
+    screen.ui.focus(&input);
+    screen.wait(16ms);
+    screen.ui.key(Key::select_all);
+    CHECK(screen.ui.text_request() && screen.ui.text_request()->selected == "secret");
+  };
+  type();
+  input.set_visible(false);
+  CHECK(!screen.ui.text_request() && !screen.ui.text("x"));
+  screen.ui.key(Key::backspace);
+  CHECK(input.text() == "secret" && !screen.ui.focused() && notified == 2);
+  type();
+  pages.set_page(1, false);
+  CHECK(!screen.ui.text_request() && !screen.ui.text("x") && input.text() == "secret");
+  // One that gets the focus before its page comes takes input once it is there.
+  screen.wait(16ms);
+  CHECK(!screen.ui.focused());
+  notified = 0;
+  screen.ui.focus(&input);
+  pages.set_page(0, false);
+  screen.wait(16ms);
+  CHECK(screen.ui.text("x") && notified == 1);
+}
+
 void disabled_menus() {
   Screen screen;
   int uses = 0;
@@ -819,6 +881,8 @@ int main() {
   on_screen_keyboard();
   taps_that_close_the_keyboard();
   options_change_while_in_use();
+  choices_from_old_menus();
+  hidden_fields_take_no_input();
   disabled_menus();
   arabic_arrows();
   numbers_between_steps();

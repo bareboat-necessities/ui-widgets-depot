@@ -178,17 +178,21 @@ Dropdown::Dropdown(std::vector<Label> options, std::optional<std::size_t> select
 
 void Dropdown::set_options(std::vector<Label> options) {
   options_ = std::move(options);
+  ++version_;
   selection_.reset();
   invalidate();
-  close_menu();
+  close_menus();
 }
 
 // The menu shows the options as they were when it opened.
-void Dropdown::close_menu() {
+void Dropdown::close_menus() {
   const auto* root = ui();
   if (!root) return;
+  std::vector<WidgetPointer> menus;
   for (const auto& child : root->children())
-    if (auto* menu = dynamic_cast<Menu*>(child.get()); menu && menu->owner_.get() == this) return menu->close();
+    if (const auto* menu = dynamic_cast<const Menu*>(child.get()); menu && menu->owner_.get() == this) menus.emplace_back(child.get());
+  for (const auto& menu : menus)
+    if (menu.get()) static_cast<Menu*>(menu.get())->close();
 }
 
 void Dropdown::set_placeholder(Label text) {
@@ -222,7 +226,9 @@ void Dropdown::activate() {
   std::vector<MenuItem> items;
   for (std::size_t i = 0; i < options_.size(); ++i)
     items.push_back({.text = options_[i],
-                     .action = [this, self = WidgetPointer(this), i] { if (self.get() && enabled()) choose(i); },
+                     .action = [this, self = WidgetPointer(this), version = version_, i] {
+                       if (self.get() && enabled() && version == version_) choose(i);
+                     },
                      .checked = selection_ == i});
   auto& menu = root->add<Menu>(std::move(items));
   menu.transient_ = true;

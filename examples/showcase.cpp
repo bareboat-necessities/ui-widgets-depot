@@ -284,11 +284,7 @@ private:
   void create_swapchain() {
     VkSurfaceCapabilitiesKHR surface;
     const auto read = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device_, surface_, &surface);
-    if (read == VK_ERROR_SURFACE_LOST_KHR) {
-      surface_lost_ = true;
-      extent_ = {};
-      return;
-    }
+    if (read == VK_ERROR_SURFACE_LOST_KHR) return retry_with_new_surface();
     check(read, "reading the surface");
     extent_ = surface.currentExtent;
     if (extent_.width == UINT32_MAX) {
@@ -318,7 +314,10 @@ private:
         : static_cast<VkCompositeAlphaFlagBitsKHR>(alphas & (~alphas + 1)); // Any that the surface has.
     info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     info.clipped = VK_TRUE;
-    check(vkCreateSwapchainKHR(device_, &info, nullptr, &swapchain_), "creating the swapchain");
+    const auto created = vkCreateSwapchainKHR(device_, &info, nullptr, &swapchain_);
+    if (created != VK_SUCCESS) swapchain_ = VK_NULL_HANDLE;
+    if (created == VK_ERROR_SURFACE_LOST_KHR) return retry_with_new_surface();
+    check(created, "creating the swapchain");
     std::uint32_t count = 0;
     check(vkGetSwapchainImagesKHR(device_, swapchain_, &count, nullptr), "listing swapchain images");
     std::vector<VkImage> images(count);
@@ -342,6 +341,12 @@ private:
       check(vkCreateFramebuffer(device_, &framebuffer, nullptr, &images_[i].framebuffer), "creating a framebuffer");
       images_[i].rendered = create_semaphore();
     }
+  }
+
+  // Without an extent the event loop calls resize() again.
+  void retry_with_new_surface() {
+    surface_lost_ = true;
+    extent_ = {};
   }
 
   void destroy_swapchain() {

@@ -33,7 +33,7 @@ void Keyboard::set_automatic(bool automatic) {
 
 std::optional<InputKind> Keyboard::wanted() const {
   const auto* root = automatic_ && visible() ? ui() : nullptr;
-  const auto request = root ? root->text_request() : std::nullopt;
+  const auto request = root && root->focused() ? root->focused()->text_request() : std::nullopt;
   return request ? std::optional(request->kind) : std::nullopt;
 }
 

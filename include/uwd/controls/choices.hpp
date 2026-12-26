@@ -92,8 +92,9 @@ protected:
 
 private:
   void choose(std::size_t option);
-  void close_menu();
+  void close_menus();
   std::vector<Label> options_;
+  std::size_t version_ = 0; // Of the options. A choice from a menu that shows earlier ones does not count.
   Label placeholder_;
   std::optional<std::size_t> selection_;
 };

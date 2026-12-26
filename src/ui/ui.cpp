@@ -94,6 +94,7 @@ bool Ui::update(TimePoint now) {
   if (background_) paint.box(bounds(), 0, root_theme_->background);
   render(frame);
   if (focus_ && !on_display(focus_)) focus(nullptr); // A field on a page that is gone does not keep the keyboard.
+  else if (typing_ != text_request().has_value()) focus_changed(); // Its page has come after the focus.
   return true;
 }
 
@@ -394,6 +395,7 @@ bool Ui::wheel(Point position, Point steps) {
 
 bool Ui::key(Key key, bool shift) {
   const Gesture gesture{.kind = Kind::key, .key = key, .shift = shift};
+  if (focus_ && !listens()) focus(nullptr);
   if (auto* target = focus_ ? focus_ : on_display(touched_) ? touched_ : nullptr) {
     if (dispatch(target, gesture)) return true;
   } else {
@@ -410,7 +412,7 @@ bool Ui::key(Key key, bool shift) {
   return true;
 }
 
-bool Ui::text(std::string_view text) { return focus_ && !text.empty() && dispatch(focus_, {.kind = Kind::text, .text = text}); }
+bool Ui::text(std::string_view text) { return listens() && !text.empty() && dispatch(focus_, {.kind = Kind::text, .text = text}); }
 
 void Ui::detached(Widget& widget) {
   const auto inside = [&](const Widget* candidate) {

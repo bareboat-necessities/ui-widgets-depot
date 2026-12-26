@@ -67,7 +67,7 @@ public:
   // Whether the keyboard moved the focus last, so that widgets should show who has it.
   bool focus_visible() const { return focus_visible_; }
   // The text field with the focus. Adapters show the system's keyboard for it.
-  std::optional<TextRequest> text_request() const override { return focus_ ? focus_->text_request() : std::nullopt; }
+  std::optional<TextRequest> text_request() const override { return listens() ? focus_->text_request() : std::nullopt; }
   // Called when another text field gets the focus, when it is tapped again and when none has it any more.
   std::function<void()> on_text_focus;
   // The same for an adapter such as Sdl2Input, which owns the function. The last one to set it is in charge.
@@ -97,6 +97,8 @@ private:
   void end_drag();
   bool docked(const Widget* widget) const;
   bool on_display(const Widget* widget) const;
+  // Whether the user can see the focus. The next frame takes it from a widget that has gone from the display.
+  bool listens() const { return focus_ && (bounds().empty() || on_display(focus_)); }
   Widget* neighbour(bool backwards) const;
   void focus_changed(); // Shows it, and tells the keyboards.
   bool ignore(std::int64_t id);
