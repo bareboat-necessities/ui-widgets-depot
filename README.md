@@ -1,6 +1,6 @@
 # ui-widgets-depot
 
-Touch-friendly marine instruments in C++20 for applications that draw with Vulkan and SDL2, such as the BBN chartplotter. It offers the instruments of [gtk-gauges](https://github.com/bareboat-necessities/gtk-gauges) without GTK, in an LVGL-like style, and is meant for small boards like the Raspberry Pi. It speaks the 24 languages of the chartplotter, and builds for Linux and Windows on amd64 and arm64.
+Touch-friendly marine instruments and controls in C++20 for applications that draw with Vulkan and SDL2, such as the BBN chartplotter. It offers the instruments of [gtk-gauges](https://github.com/bareboat-necessities/gtk-gauges) without GTK, and buttons, menus, inputs, tabs and forms in an LVGL-like style. It is meant for small boards like the Raspberry Pi and for phones. The instruments speak the 24 languages of the chartplotter. It builds for Linux and Windows on amd64 and arm64, for Android, and as a library for iOS.
 
 | | |
 | --- | --- |
@@ -20,11 +20,11 @@ cmake --build build
 
 On Windows, install `sdl2`, `vulkan-headers` and `vulkan-loader` with vcpkg and pass its toolchain file to CMake.
 
-In the showcase, swipe to change pages. Long-press an instrument to switch between the dusk, day and night themes. `--fullscreen` and `--ui-scale 1.5` suit small screens. It starts in the system's language, and `--language ja` picks another.
+In the showcase, swipe to change pages. Long-press an instrument to switch between the dusk, day and night themes. `--fullscreen` and `--ui-scale 1.5` suit small screens. It starts in the system's language, and `--language ja` picks another. `--page 5` starts with the controls, and `--keyboard` shows the on-screen keyboard without a touchscreen.
 
 | Target | Contents | Needs |
 | --- | --- | --- |
-| `uwd::core` | Instruments, layout, gestures, software renderer | Only the standard library |
+| `uwd::core` | Instruments, controls, layout, gestures, software renderer | Only the standard library |
 | `uwd::vulkan` | `VulkanRenderer` | Vulkan 1.0, no extensions |
 | `uwd::sdl2` | `Sdl2Input` | SDL2 2.0.18 |
 
@@ -96,6 +96,70 @@ Call `set_interaction_enabled(true)` on a chart to make it respond to touch: tap
 
 `ui.set_theme()` takes `Theme::dusk()`, `Theme::day()`, `Theme::night()` or your own colors.
 
+## Controls
+
+![The controls on a phone: a form, a number field with its keyboard, choices and a menu](docs/controls-phone.png)
+
+| Class | LVGL | Purpose |
+| --- | --- | --- |
+| `Button` | `lv_button` | Plain, primary, danger and flat styles, with a tap and a long press |
+| `Checkbox`, `Switch` | `lv_checkbox`, `lv_switch` | On or off |
+| `ChoiceList` | several `lv_checkbox` | One of several options, or any number of them |
+| `Dropdown` | `lv_dropdown` | One of several options in little space |
+| `Menu` | `lv_menu` | Actions and submenus, opened next to a widget or at a point |
+| `TextInput` | `lv_textarea` | A line of text or a password, with selection and clipboard |
+| `NumberInput` | `lv_spinbox` | A number with a range, a step and a unit, typed or stepped |
+| `Keyboard` | `lv_keyboard` | Letters or digits on the screen, for systems without such a keyboard |
+| `Tabs` | `lv_tabview` | Panels to tap or swipe through, with the bar at the top or bottom |
+| `Form` | none | Labelled fields with validation |
+| `Caption` | `lv_label` | A line of text |
+| `Row`, `Column`, `Panel`, `ScrollView` | flex layout | Arrange any widgets, instruments included |
+
+Unlike in LVGL, widgets are objects with typed setters, `std::function` callbacks and automatic lifetimes. There are no event codes, style objects or user data pointers.
+
+```cpp
+auto& tabs = ui.add<uwd::Tabs>();
+auto& form = tabs.add_tab<uwd::Form>("Boat");
+auto& name = form.add_field<uwd::TextInput>("Name");
+auto& draft = form.add_field<uwd::NumberInput>("Draft", uwd::NumberInput::Options{
+    .value = 1.8, .high = 12, .step = 0.1, .decimals = 1, .unit = "m"});
+form.set_validator(name, [&] { return uwd::Label(name.text().empty() ? "Enter a name" : ""); });
+form.add<uwd::Button>("Save", uwd::Button::Style::primary).on_tap = [&] { form.submit(); };
+form.on_submit = [&] { save(name.text(), draft.value()); };  // Only when every field is valid.
+
+auto& gauges = tabs.add_tab<uwd::Grid>("Gauges");
+gauges.add<uwd::CompassGauge>();
+
+ui.add<uwd::Keyboard>();  // Appears while a field needs it. Leave it out on phones.
+```
+
+- Rows are 48 units high, enough for a fingertip. A touch counts when the finger lifts from the control, however long it lasted and also if it slipped a little, because boats move. A drag scrolls or turns the page instead.
+- The Tab key, arrows, Enter, the space bar and Escape reach everything without a touchscreen. `ui.focus()` moves the focus from code.
+- Setting a value does not call `on_change`. Only the user's actions do. `Tabs::set_tab()` and `Pages::set_page()` do call it.
+- A callback may remove its own widget, so `on_submit` can close its form. Only a validator may not remove the form.
+- The controls show only your texts, so there is nothing to translate in them. `Keyboard::set_letters()` takes other alphabets than QWERTY.
+- Input methods that compose characters, as for Chinese and Japanese, deliver only the finished text.
+
+[`examples/controls_demo.cpp`](examples/controls_demo.cpp) uses all of them.
+
+## Phones
+
+`Sdl2Input` opens the system's keyboard for a text field and closes it again. Android's back button first closes an open menu. Three things are up to the application:
+
+- **Size.** Android measures windows in pixels, so pass `sdl2_display_scale(window)` as the scale of `fit_window()`.
+- **Edges.** `ui.set_insets()` keeps widgets off notches and system bars. SDL2 does not report these, so ask the system.
+- **Background.** Android takes the Vulkan surface away while the app is in the background. Create a new one after `SDL_APP_DIDENTERFOREGROUND`, as the showcase does.
+
+[`examples/android`](examples/android) builds the showcase as an app for arm64 and amd64, from Android 7. You need the Android SDK, JDK 17 and Gradle 8.9 or a later 8:
+
+```sh
+git clone --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL examples/android/SDL
+gradle -p examples/android assembleDebug
+adb install examples/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+For iOS, build the libraries with `-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.3` and link them into your app with SDL2 and MoltenVK. There is no example app for iOS, and nothing has run on an iPhone yet.
+
 ## Languages
 
 | | |
@@ -119,18 +183,18 @@ clock.set_time(seconds_since_midnight, uwd::short_date(ui.language(), 6, 24));  
 - Arabic and Persian text is joined and reads from right to left. The layout is not mirrored, so port stays on the left.
 - Long names shrink to fit their place.
 - The font has the complete alphabets of these languages and Japanese kana. It has only the Chinese characters and Korean syllables that the instruments use themselves. For your own texts, add more with `tools/bake_font.py --text FILE`. An unknown character shows as `?`.
-- Native speakers have not reviewed the translations yet. Corrections to [`src/messages.inc`](src/messages.inc) are welcome.
+- Native speakers have not reviewed the translations yet. Corrections to [`src/text/messages.inc`](src/text/messages.inc) are welcome.
 
 ## Cost
 
-The five showcase pages at 1024×600, 31 instruments in all:
+The showcase at 1024×600, with 31 instruments on five pages and a page of controls:
 
 | | |
 | --- | --- |
-| Heap for all instruments, history and the draw list | 171 KiB |
+| Heap for all instruments, controls, history and the draw list | 197 KiB |
 | Vulkan memory, including the font | 2.0 MiB with two frames in flight |
-| Draw calls for a page | 1 |
-| CPU time to record a page | 0.02 to 0.09 ms |
+| Draw calls for a page | 1 for instruments, about 10 for controls |
+| CPU time to record a page | 0.01 to 0.1 ms |
 | Heap allocations per frame once running | None, which a test enforces |
 
 These come from an x86-64 machine with a software Vulkan driver. **It has not been measured on a Raspberry Pi yet.** Run `./build/benchmark` there for CPU time and heap. Chart history takes 16 bytes per sample.
@@ -147,14 +211,37 @@ Every shape is one quad whose edges the fragment shader smooths, so the widgets 
 
 ## Development
 
+| Directory in `src/` | Contents |
+| --- | --- |
+| `text` | Fonts, shaping, languages and translations |
+| `graphics` | The painter and the software renderer |
+| `ui` | The widget tree, gestures, focus and scheduling |
+| `layout` | Grids, pages, rows, columns and scrolling |
+| `controls` | Buttons, inputs, menus, tabs and forms |
+| `instruments` | Gauges and charts |
+| `vulkan`, `sdl2` | One library each |
+
 ```sh
 ctest --test-dir build --output-on-failure
 ./build/snapshot some-directory      # Every page as a PNG, without a GPU.
 ./build/snapshot some-directory ar   # The same in Arabic.
+./build/snapshot some-directory 390 760 2   # As on a phone.
 python3 tools/compile_shaders.py     # After changing shaders/.
 ```
 
 The tests compare Vulkan's output with the software renderer and run the validation layer when it is installed. `tools/bake_font.py` regenerates the font, which is needed when a translation uses a new Chinese, Japanese or Korean character. A test reports missing ones.
+
+`tools/sanitize.sh` builds the tests with a sanitizer and runs them, on Linux with Clang and GCC. CI does the same for every pull request.
+
+```sh
+tools/sanitize.sh address     # Use after free, out of bounds, leaks, invalid iterators.
+tools/sanitize.sh undefined   # Null and misaligned pointers, overflows, casts.
+tools/sanitize.sh leak        # Leaks alone.
+tools/sanitize.sh thread      # Data races between widget trees on different threads.
+tools/sanitize.sh memory      # Uninitialized reads. Builds an instrumented libc++ first.
+```
+
+After the tests, `build-sanitize/address/tests/uwd_random_test 1000 500` tries 500 more random widget trees, starting with seed 1000.
 
 ## Licence
 

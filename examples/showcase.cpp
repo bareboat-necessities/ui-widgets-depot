@@ -1,7 +1,7 @@
 // The demo pages in an SDL2 window drawn with Vulkan. It draws only when the
 // widgets change. Everything Vulkan here stands in for the host application.
 //
-//   showcase [--ui-scale N] [--fullscreen] [--day | --night] [--frames N]
+//   showcase [--ui-scale N] [--fullscreen] [--day | --night] [--language CODE] [--page N] [--keyboard] [--frames N]
 
 #include "demo.hpp"
 #include "uwd/sdl2_input.hpp"
@@ -75,8 +75,16 @@ public:
   void resize() {
     vkDeviceWaitIdle(device_);
     destroy_swapchain();
+    if (surface_lost_) { // Android takes it away while the app is in the background.
+      if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
+      surface_ = VK_NULL_HANDLE;
+      extent_ = {};
+      if (!SDL_Vulkan_CreateSurface(window_, instance_, &surface_)) return; // Not back yet.
+      surface_lost_ = false;
+    }
     create_swapchain();
   }
+  void lose_surface() { surface_lost_ = true; }
 
   // Returns false when the swapchain must be resized first.
   template<class Prepare, class Draw>
@@ -86,7 +94,8 @@ public:
     check(vkWaitForFences(device_, 1, &frame.fence, VK_TRUE, UINT64_MAX), "waiting for a frame");
     std::uint32_t image = 0;
     const auto acquired = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, frame.acquired, VK_NULL_HANDLE, &image);
-    if (acquired == VK_ERROR_OUT_OF_DATE_KHR) return false;
+    surface_lost_ |= acquired == VK_ERROR_SURFACE_LOST_KHR;
+    if (acquired == VK_ERROR_OUT_OF_DATE_KHR || surface_lost_) return false;
     if (acquired != VK_SUBOPTIMAL_KHR) check(acquired, "acquiring an image");
     check(vkResetFences(device_, 1, &frame.fence), "resetting a fence");
 
@@ -125,7 +134,8 @@ public:
     present.pImageIndices = &image;
     const auto presented = vkQueuePresentKHR(queue_, &present);
     frame_ = (frame_ + 1) % frames_in_flight;
-    if (presented == VK_ERROR_OUT_OF_DATE_KHR) return false;
+    surface_lost_ |= presented == VK_ERROR_SURFACE_LOST_KHR;
+    if (presented == VK_ERROR_OUT_OF_DATE_KHR || surface_lost_) return false;
     if (presented != VK_SUBOPTIMAL_KHR) check(presented, "presenting a frame");
     return true;
   }
@@ -273,7 +283,13 @@ private:
 
   void create_swapchain() {
     VkSurfaceCapabilitiesKHR surface;
-    check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device_, surface_, &surface), "reading the surface");
+    const auto read = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device_, surface_, &surface);
+    if (read == VK_ERROR_SURFACE_LOST_KHR) {
+      surface_lost_ = true;
+      extent_ = {};
+      return;
+    }
+    check(read, "reading the surface");
     extent_ = surface.currentExtent;
     if (extent_.width == UINT32_MAX) {
       int width = 0, height = 0;
@@ -293,7 +309,9 @@ private:
     info.imageArrayLayers = 1;
     info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    info.preTransform = surface.currentTransform;
+    // The system turns the picture with a phone. Turning it here would save a little power.
+    info.preTransform = surface.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+                                                                                            : surface.currentTransform;
     const auto alphas = surface.supportedCompositeAlpha;
     info.compositeAlpha = alphas & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
         : alphas & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR ? VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR
@@ -347,6 +365,7 @@ private:
   VkRenderPass render_pass_ = VK_NULL_HANDLE;
   VkSurfaceFormatKHR format_{};
   bool srgb_ = false;
+  bool surface_lost_ = false;
   VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
   VkExtent2D extent_{};
   std::vector<Image> images_;
@@ -357,7 +376,9 @@ private:
 struct Options {
   float ui_scale = 1;
   long frames = 0; // Zero runs until the window closes.
+  std::size_t page = 0;
   bool fullscreen = false;
+  bool keyboard = false; // Show the on-screen keyboard also without a touchscreen.
   uwd::Theme theme;
   std::optional<uwd::Language> language; // The system's when empty.
 };
@@ -380,6 +401,8 @@ Options parse(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {
     const std::string_view argument = argv[i];
     if (argument == "--fullscreen") options.fullscreen = true;
+    else if (argument == "--keyboard") options.keyboard = true;
+    else if (argument == "--page" && i + 1 < argc) options.page = std::strtoul(argv[++i], nullptr, 10);
     else if (argument == "--day") options.theme = uwd::Theme::day();
     else if (argument == "--night") options.theme = uwd::Theme::night();
     else if (argument == "--ui-scale" && i + 1 < argc) options.ui_scale = std::strtof(argv[++i], nullptr);
@@ -404,9 +427,12 @@ void run(const Options& options) {
   Sdl2Input input(ui);
   ui.set_theme(options.theme);
   ui.set_language(options.language.value_or(system_language()));
-  const auto fit = [&] { input.fit_window(host.window(), static_cast<int>(host.extent().width), options.ui_scale); };
+  const auto fit = [&] { input.fit_window(host.window(), static_cast<int>(host.extent().width), options.ui_scale * sdl2_display_scale(host.window())); };
   fit();
   Demo demo(ui, ReadingClock::now(), std::chrono::system_clock::now());
+  demo.pages().set_page(options.page, false);
+  // Phones bring their own keyboard.
+  if (options.keyboard || (SDL_GetNumTouchDevices() > 0 && !SDL_HasScreenKeyboardSupport())) ui.add<Keyboard>();
 
   bool redraw = true, resized = false;
   auto next_data = ReadingClock::now();
@@ -419,7 +445,12 @@ void run(const Options& options) {
         resized |= event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
         redraw |= event.window.event == SDL_WINDOWEVENT_EXPOSED;
       }
-      input.handle(event);
+      if (event.type == SDL_APP_DIDENTERFOREGROUND) {
+        host.lose_surface();
+        resized = true;
+      }
+      const bool used = input.handle(event);
+      if (!used && event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_AC_BACK) return;
     }
     const auto now = ReadingClock::now();
     if (now >= next_data) {
@@ -449,6 +480,7 @@ int main(int argc, char** argv) {
   int status = 0;
   try {
     const auto options = parse(argc, argv);
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // It closes menus first.
     check(SDL_Init(SDL_INIT_VIDEO) == 0, "starting SDL");
     run(options);
   } catch (const std::exception& error) {

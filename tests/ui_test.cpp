@@ -17,6 +17,7 @@ namespace {
 std::atomic<std::size_t> allocations{0};
 }
 
+#ifndef UWD_TEST_SANITIZED // The sanitizers have their own, and check that new and delete match.
 void* operator new(std::size_t size) {
   ++allocations;
   if (void* memory = std::malloc(size ? size : 1)) return memory;
@@ -29,6 +30,7 @@ void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
 void operator delete(void* memory) noexcept { std::free(memory); }
 void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 void operator delete(void* memory, const std::nothrow_t&) noexcept { std::free(memory); }
+#endif
 
 using namespace uwd;
 using namespace std::chrono_literals;
@@ -369,6 +371,10 @@ void grids() {
   grid.set_padding(0);
   auto &left = grid.add<Probe>(), &right = grid.add<Probe>();
   CHECK(left.bounds() == Rect{0, 0, 200, 200} && right.bounds() == Rect{200, 0, 200, 200});
+  ui.update(t0 + 1h);
+  grid.set_padding(5000); // Nothing is left to see.
+  CHECK(ui.update(t0 + 2h));
+  grid.set_padding(0);
   const auto removed = grid.remove(left);
   CHECK(removed && right.bounds() == Rect{0, 0, 400, 200});
 }
@@ -458,6 +464,31 @@ void steady_state_does_not_allocate(Language language) {
   round(200);
   CHECK(allocations.load() == before);
 }
+
+void controls_do_not_allocate(Language language) {
+  Ui ui;
+  ui.set_language(language);
+  ui.set_viewport(400, 600);
+  ControlsDemo demo(ui);
+  auto& tabs = demo.build(ui);
+  ui.add<Keyboard>();
+  auto now = t0;
+  for (std::size_t tab = 0; tab < 3; ++tab) {
+    tabs.set_tab(tab, false);
+    if (tab == 0) ui.key(Key::tab); // A text field with a caret that blinks, and the keyboard.
+    const auto draw = [&](int frames) {
+      for (int i = 0; i < frames; ++i) {
+        tabs.invalidate();
+        CHECK(ui.update(now += 100ms));
+      }
+    };
+    draw(20);
+    CHECK(ui.text_request().has_value() == (tab == 0));
+    const auto before = allocations.load();
+    draw(20);
+    CHECK(allocations.load() == before);
+  }
+}
 #endif
 
 } // namespace
@@ -478,6 +509,8 @@ int main() {
 #ifdef UWD_TEST_DEMO
   steady_state_does_not_allocate(Language::en);
   steady_state_does_not_allocate(Language::ar);
+  controls_do_not_allocate(Language::en);
+  controls_do_not_allocate(Language::ar);
 #endif
   return test::result();
 }

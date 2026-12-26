@@ -15,6 +15,10 @@
 #include <string>
 #include <string_view>
 
+#if defined(UWD_TEST_SANITIZED) && defined(__linux__)
+#include <dlfcn.h>
+#endif
+
 namespace {
 
 constexpr std::uint32_t width = 1024, height = 600;
@@ -72,6 +76,10 @@ struct Gpu {
     }
     vkEnumeratePhysicalDevices(instance, &count, nullptr);
     if (count == 0) return false;
+#if defined(UWD_TEST_SANITIZED) && defined(__linux__)
+    // Keeps Mesa's driver in memory until the end, where lsan.supp then recognizes its leaks.
+    dlopen("libvulkan_lvp.so", RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE);
+#endif
     count = 1;
     vkEnumeratePhysicalDevices(instance, &count, &physical);
     VkPhysicalDeviceProperties properties;
@@ -354,7 +362,7 @@ void compare(const Gpu& gpu) {
   std::uint32_t frame = 0;
   for (int theme = 0; theme < 3; ++theme) {
     ui.set_language(std::array{uwd::Language::en, uwd::Language::ar, uwd::Language::ja}[static_cast<std::size_t>(theme)]);
-    for (std::size_t page = 0; page < 5; ++page) {
+    for (const std::size_t page : {5u, 0u, 1u, 2u, 3u, 4u}) { // The checks below need the panels of the last one.
       demo.pages().set_page(page, false);
       ui.update(now += Demo::interval);
       const auto found = compare_pixels(ui.draw_list(), host.render(renderer, frame, ui.draw_list(), {}));

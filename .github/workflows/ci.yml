@@ -52,33 +52,78 @@ jobs:
         run: |
           build/benchmark
           build/snapshot snapshots
+          build/snapshot snapshots/phone 390 760 2
           for language in ar ja ru; do build/snapshot snapshots "$language"; done
       - uses: actions/upload-artifact@v4
         with:
           name: snapshots-${{ matrix.arch }}
           path: snapshots
 
-  sanitizers:
-    name: Address and undefined behavior sanitizers
+  android:
+    name: Android
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Get SDL
+        run: git clone --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL examples/android/SDL
+      - name: Build for arm64 and amd64
+        run: gradle -p examples/android --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: showcase-android
+          path: examples/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it on an emulated phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash examples/android/smoke_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-android
+          path: android-screenshots
+
+  ios:
+    name: iOS library
+    runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build libsdl2-dev libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
-      - run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DUWD_SANITIZE=ON
-          -DCMAKE_INSTALL_PREFIX="$PWD/installed" -DCMAKE_INSTALL_INCLUDEDIR=other-headers
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
-      - name: Use the installed package
-        run: |
-          cmake --install build
-          cmake -S tests/consumer -B build-consumer -G Ninja -DCMAKE_PREFIX_PATH="$PWD/installed"
-          cmake --build build-consumer
-          build-consumer/consumer
+          brew install ninja vulkan-headers
+          git clone --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL "$RUNNER_TEMP/SDL"
+          cmake -S "$RUNNER_TEMP/SDL" -B "$RUNNER_TEMP/SDL-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.3 \
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/SDL-installed"
+          cmake --build "$RUNNER_TEMP/SDL-build" --target install
+      # A static library needs only the headers of Vulkan. An app links MoltenVK.
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DUWD_WERROR=ON
+          -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.3
+          -DSDL2_DIR="$RUNNER_TEMP/SDL-installed/lib/cmake/SDL2"
+          -DVulkan_INCLUDE_DIR="$(brew --prefix vulkan-headers)/include" -DVulkan_LIBRARY=MoltenVK
+          -DUWD_BUILD_EXAMPLES=OFF -DUWD_BUILD_TESTS=OFF
+      - name: Build
+        run: cmake --build build
 
   windows:
     name: Windows ${{ matrix.arch }}

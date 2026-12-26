@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
   ui.set_language(language);
   const auto now = uwd::ReadingClock::now();
   Demo demo(ui, now, Demo::WallTime(std::chrono::sys_days(std::chrono::year(2026) / 6 / 24) + std::chrono::hours(10)));
-  static constexpr std::array names{"wind", "vessel", "motion", "weather", "water"};
+  static constexpr std::array names{"wind", "vessel", "motion", "weather", "water", "controls"};
   for (std::size_t page = 0; page < names.size(); ++page) {
     demo.pages().set_page(page, false);
     ui.update(uwd::ReadingClock::now());

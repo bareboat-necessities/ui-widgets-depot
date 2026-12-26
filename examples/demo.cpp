@@ -28,21 +28,25 @@ T& Demo::add(Grid& page, int span, Args&&... args) {
 }
 
 Demo::Demo(Ui& ui, TimePoint now, WallTime wall)
-    : ui_(ui), start_(now), next_motion_(now - 20s), next_environment_(now - 1h), now_(now), wall_(wall) {
+    : ui_(ui), start_(now), next_motion_(now - 20s), next_environment_(now - 1h), now_(now), wall_(wall), controls_(ui) {
   pages_ = &ui.add<Pages>();
   add_wind(pages_->add<Grid>());
   add_vessel(pages_->add<Grid>());
   add_motion(pages_->add<Grid>());
   add_weather(pages_->add<Grid>());
   add_water(pages_->add<Grid>());
+  tabs_ = &controls_.build(*pages_);
   update(now);
 }
 
 void Demo::next_theme() {
   // From the current one, which the application may have chosen.
   const auto background = ui_.theme().background;
-  ui_.set_theme(background == Theme::dusk().background ? Theme::day()
-                : background == Theme::day().background ? Theme::night() : Theme::dusk());
+  auto theme = background == Theme::dusk().background ? Theme::day()
+      : background == Theme::day().background ? Theme::night() : Theme::dusk();
+  theme.font_scale = ui_.theme().font_scale;
+  ui_.set_theme(theme);
+  controls_.show_theme();
 }
 
 void Demo::add_wind(Grid& page) {

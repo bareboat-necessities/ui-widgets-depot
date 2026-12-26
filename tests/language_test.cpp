@@ -1,6 +1,6 @@
 // Translations, the characters they need, joined Arabic letters and the order of mixed text.
 
-#include "shaping.hpp"
+#include "text/shaping.hpp"
 #include "test.hpp"
 #include "uwd/uwd.hpp"
 

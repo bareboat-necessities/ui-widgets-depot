@@ -1,6 +1,6 @@
 #include "uwd/text.hpp"
 
-#include "shaping.hpp"
+#include "text/shaping.hpp"
 #include "uwd/font.hpp"
 
 #include <algorithm>
@@ -69,6 +69,7 @@ Text& Text::add(std::string_view text) {
   auto count = std::min(text.size(), capacity - size_);
   if (count < text.size())
     while (count > 0 && (static_cast<unsigned char>(text[count]) & 0xc0) == 0x80) --count;
+  if (count == 0) return *this; // An empty view may hold a null pointer.
   std::memcpy(data_ + size_, text.data(), count);
   size_ = static_cast<std::uint8_t>(size_ + count);
   return *this;

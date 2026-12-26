@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -28,10 +29,17 @@ private:
   std::size_t size_;
 };
 
+// Where a drawn character comes from.
+struct Origin {
+  std::uint32_t offset = 0; // In the text, in bytes.
+  bool right_to_left = false;
+};
+
 // Joins Arabic letters and puts a line into the order it is drawn, from left
 // to right. Returns the number of characters written, which is at most the size
-// of the text in bytes. `line` needs room for that many.
-std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t> line);
+// of the text in bytes. `line` needs room for that many, and so do the
+// `origins`, which are optional.
+std::size_t shape(std::string_view text, bool right_to_left, std::span<char32_t> line, std::span<Origin> origins = {});
 
 // Calls draw(char32_t) for each character from left to right.
 template<class Draw>
