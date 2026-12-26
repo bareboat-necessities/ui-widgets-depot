@@ -89,6 +89,7 @@ void ChoiceList::set_options(std::vector<Label> options) {
   options_ = std::move(options);
   chosen_.assign(options_.size(), false);
   current_.reset();
+  if (has_focus() && !pressed() && !options_.empty()) current_ = 0; // For the keyboard.
   invalidate();
   relayout();
 }
@@ -181,6 +182,15 @@ void Dropdown::set_options(std::vector<Label> options) {
   options_ = std::move(options);
   selection_.reset();
   invalidate();
+  close_menu();
+}
+
+// The menu shows the options as they were when it opened.
+void Dropdown::close_menu() {
+  const auto* root = ui();
+  if (!root) return;
+  for (const auto& child : root->children())
+    if (auto* menu = dynamic_cast<Menu*>(child.get()); menu && menu->owner_ == this) return menu->close();
 }
 
 void Dropdown::set_placeholder(Label text) {
@@ -214,10 +224,11 @@ void Dropdown::activate() {
   std::vector<MenuItem> items;
   for (std::size_t i = 0; i < options_.size(); ++i)
     items.push_back({.text = options_[i],
-                     .action = [self = self_, i] { if (*self) (*self)->choose(i); },
+                     .action = [self = self_, i] { if (*self && (*self)->enabled()) (*self)->choose(i); },
                      .checked = selection_ == i});
   auto& menu = root->add<Menu>(std::move(items));
   menu.transient_ = true;
+  menu.owner_ = this;
   menu.open(*this);
 }
 

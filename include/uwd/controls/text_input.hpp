@@ -120,7 +120,8 @@ private:
   enum class Part : std::uint8_t { field, less, more };
   Part part_at(Point position) const;
   double clamped(double value) const;
-  void show_value();
+  Text value_text() const;
+  double typed_value() const;
   void change(double value);
   void step(int steps);
 

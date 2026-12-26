@@ -70,13 +70,14 @@ void Menu::close() {
   if (!visible()) return;
   set_visible(false);
   const auto callback = on_close;
-  if (has_focus()) {
-    auto* opener = opener_ ? find(*ui(), opener_) : nullptr;
-    // After a touch the keyboard of a text field stays closed.
-    ui()->focus(opener && opener->text_request() && !ui()->focus_visible() ? nullptr : opener);
-  }
-  // This may be the last use of a menu that belongs to a Dropdown.
+  auto* root = ui();
+  auto* opener = has_focus() && opener_ ? find(*root, opener_) : nullptr;
+  // After a touch the keyboard of a text field stays closed.
+  if (opener && opener->text_request() && !root->focus_visible()) opener = nullptr;
+  const bool focused = has_focus();
+  // A menu that belongs to a Dropdown ends with this function, and callbacks may destroy any other.
   const auto removed = transient_ && parent() ? parent()->remove(*this) : nullptr;
+  if (focused) root->focus(opener);
   if (callback) callback();
 }
 
@@ -161,6 +162,7 @@ bool Menu::on_gesture(const Gesture& gesture) {
       return true;
     }
     case Kind::key: {
+      if (!enabled() && gesture.key != Key::escape) return true;
       const auto rows = row_count();
       switch (gesture.key) {
         case Key::up:

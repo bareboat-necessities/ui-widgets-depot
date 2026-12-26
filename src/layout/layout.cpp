@@ -9,22 +9,26 @@ namespace uwd {
 void Grid::set_columns(int columns) {
   columns_ = std::max(0, columns);
   arrange();
+  invalidate();
 }
 
 void Grid::set_gap(float gap) {
   gap_ = std::isfinite(gap) ? std::max(0.0f, gap) : 0;
   arrange();
+  invalidate();
 }
 
 void Grid::set_padding(float padding) {
   padding_ = std::isfinite(padding) ? std::max(0.0f, padding) : 0;
   arrange();
+  invalidate();
 }
 
 void Grid::set_span(const Widget& child, int span) {
   std::erase_if(spans_, [&](const auto& entry) { return entry.first == &child; });
   if (span > 1) spans_.emplace_back(&child, span);
   arrange();
+  invalidate();
 }
 
 void Grid::detached(Widget& widget) {

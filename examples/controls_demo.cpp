@@ -1,12 +1,20 @@
 #include "controls_demo.hpp"
 
 #include <string>
+#include <string_view>
 
 using namespace uwd;
 
 namespace {
 
 constexpr Theme (*themes[])() = {Theme::dusk, Theme::day, Theme::night};
+
+// As the user counts them. In UTF-8 one may take several bytes.
+std::size_t characters(std::string_view text) {
+  std::size_t count = 0;
+  for (; !text.empty(); ++count) next_character(text);
+  return count;
+}
 
 } // namespace
 
@@ -30,7 +38,7 @@ void ControlsDemo::build_boat(Form& form) {
   lights.set_columns(2);
   lights.select(1);
   form.set_validator(name, [&name] { return Label(name.text().empty() ? "Enter a name" : ""); });
-  form.set_validator(pin, [&pin] { return Label(pin.text().size() < 4 ? "Use at least 4 characters" : ""); });
+  form.set_validator(pin, [&pin] { return Label(characters(pin.text()) < 4 ? "Use at least 4 characters" : ""); });
 
   auto& buttons = form.add<Row>();
   buttons.set_padding(0);
@@ -57,7 +65,8 @@ void ControlsDemo::build_display(Column& column) {
   auto& appearance = column.add<Panel>("Appearance");
   auto& colors = appearance.add<ChoiceList>(std::vector<Label>{"Dusk", "Day", "Night"});
   colors.set_columns(3);
-  colors.select(ui_.theme().background == Theme::day().background ? 1 : ui_.theme().background == Theme::night().background ? 2 : 0);
+  colors_ = &colors;
+  show_theme();
   auto& large = appearance.add<Switch>("Larger text", ui_.theme().font_scale > 1);
   const auto apply = [&ui = ui_, &colors, &large] {
     auto theme = themes[colors.selection().value_or(0)]();
@@ -77,6 +86,11 @@ void ControlsDemo::build_display(Column& column) {
   auto& sound = alarms.add<Checkbox>("Sound", true);
   auto& volume = alarms.add<NumberInput>(NumberInput::Options{.value = 60, .step = 5, .unit = "%"});
   sound.on_change = [&volume](bool on) { volume.set_enabled(on); };
+}
+
+void ControlsDemo::show_theme() {
+  const auto background = ui_.theme().background;
+  colors_->select(background == Theme::day().background ? 1 : background == Theme::night().background ? 2 : 0);
 }
 
 void ControlsDemo::build_actions(Column& column) {

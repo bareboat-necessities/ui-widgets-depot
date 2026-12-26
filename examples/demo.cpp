@@ -42,8 +42,11 @@ Demo::Demo(Ui& ui, TimePoint now, WallTime wall)
 void Demo::next_theme() {
   // From the current one, which the application may have chosen.
   const auto background = ui_.theme().background;
-  ui_.set_theme(background == Theme::dusk().background ? Theme::day()
-                : background == Theme::day().background ? Theme::night() : Theme::dusk());
+  auto theme = background == Theme::dusk().background ? Theme::day()
+      : background == Theme::day().background ? Theme::night() : Theme::dusk();
+  theme.font_scale = ui_.theme().font_scale;
+  ui_.set_theme(theme);
+  controls_.show_theme();
 }
 
 void Demo::add_wind(Grid& page) {

@@ -96,10 +96,14 @@ bool LineInput::key(const Gesture& gesture) {
   switch (gesture.key) {
     case Key::left:
     case Key::right: {
-      if (selecting && !gesture.shift) return move_caret(gesture.key == Key::left ? begin : end, false), true;
       // The arrows follow the screen, where Arabic text runs to the left.
-      const auto cell = std::ranges::find(cells_, static_cast<std::uint32_t>(std::min(caret_, before(text_.size()))), &Cell::offset);
-      const bool reversed = cell != cells_.end() && cell->right_to_left;
+      if (selecting && !gesture.shift)
+        return move_caret((gesture.key == Key::left) != (caret_x(begin) > caret_x(end)) ? begin : end, false), true;
+      // The character at the caret. One that is joined to another has no cell of its own.
+      const Cell* cell = nullptr;
+      for (const auto& other : cells_)
+        if (other.offset <= std::min(caret_, before(text_.size())) && (!cell || other.offset > cell->offset)) cell = &other;
+      const bool reversed = cell && cell->right_to_left;
       move_caret((gesture.key == Key::left) != reversed ? before(caret_) : after(caret_), gesture.shift);
       return true;
     }
@@ -286,47 +290,6 @@ void TextInput::draw(Frame& frame) {
 
 // Number
 
-NumberInput::NumberInput(Options options) : LineInput(InputKind::number), options_(std::move(options)) {
-  options_.decimals = std::clamp(options_.decimals, 0, 6);
-  if (!(std::isfinite(options_.step) && options_.step > 0)) options_.step = 1;
-  set_range(options_.low, options_.high);
-}
-
-double NumberInput::clamped(double value) const {
-  const double unit = std::pow(10.0, options_.decimals);
-  return std::clamp(std::round(value * unit) / unit, options_.low, options_.high);
-}
-
-void NumberInput::set_range(double low, double high) {
-  constexpr double limit = 1e9; // Every number up to here has an exact text.
-  low = std::isfinite(low) ? std::clamp(low, -limit, limit) : -limit;
-  high = std::isfinite(high) ? std::clamp(high, -limit, limit) : limit;
-  options_.low = std::min(low, high);
-  options_.high = std::max(low, high);
-  set_value(std::isfinite(options_.value) ? options_.value : options_.low);
-}
-
-void NumberInput::set_value(double value) {
-  if (!std::isfinite(value)) return;
-  options_.value = clamped(value);
-  show_value();
-}
-
-void NumberInput::show_value() {
-  char digits[32];
-  const auto end = std::to_chars(digits, digits + sizeof(digits), std::abs(options_.value), std::chars_format::fixed, options_.decimals);
-  const std::string_view magnitude(digits, static_cast<std::size_t>(end.ptr - digits));
-  const bool negative = options_.value < 0 && magnitude.find_first_not_of("0.") != std::string_view::npos;
-  set_content(Text(negative ? minus : "").add(magnitude));
-}
-
-void NumberInput::change(double value) {
-  const double before = options_.value;
-  set_value(value);
-  if (options_.value == before) return;
-  if (const auto callback = on_change) callback(options_.value);
-}
-
 namespace {
 
 // Digits with an optional sign and point, or null. An unfinished number such as "−" counts as zero.
@@ -353,21 +316,65 @@ std::optional<double> parse(std::string_view text, int decimals) {
 
 } // namespace
 
+NumberInput::NumberInput(Options options) : LineInput(InputKind::number), options_(std::move(options)) {
+  options_.decimals = std::clamp(options_.decimals, 0, 6);
+  if (!(std::isfinite(options_.step) && options_.step > 0)) options_.step = 1;
+  set_range(options_.low, options_.high);
+}
+
+double NumberInput::clamped(double value) const {
+  const double unit = std::pow(10.0, options_.decimals);
+  return std::clamp(std::round(value * unit) / unit, options_.low, options_.high);
+}
+
+void NumberInput::set_range(double low, double high) {
+  constexpr double limit = 1e9; // Every number up to here has an exact text.
+  low = std::isfinite(low) ? std::clamp(low, -limit, limit) : -limit;
+  high = std::isfinite(high) ? std::clamp(high, -limit, limit) : limit;
+  options_.low = std::min(low, high);
+  options_.high = std::max(low, high);
+  set_value(std::isfinite(options_.value) ? options_.value : options_.low);
+}
+
+void NumberInput::set_value(double value) {
+  if (!std::isfinite(value)) return;
+  options_.value = clamped(value);
+  set_content(value_text());
+}
+
+Text NumberInput::value_text() const {
+  char digits[32];
+  const auto end = std::to_chars(digits, digits + sizeof(digits), std::abs(options_.value), std::chars_format::fixed, options_.decimals);
+  const std::string_view magnitude(digits, static_cast<std::size_t>(end.ptr - digits));
+  const bool negative = options_.value < 0 && magnitude.find_first_not_of("0.") != std::string_view::npos;
+  return Text(negative ? minus : "").add(magnitude);
+}
+
+double NumberInput::typed_value() const {
+  // A value may have more decimals than its text, when a limit of the range does.
+  if (content() == value_text().view() || content().find_first_of("0123456789") == std::string::npos) return options_.value;
+  return parse(content(), options_.decimals).value_or(options_.value);
+}
+
+void NumberInput::change(double value) {
+  const double before = options_.value;
+  if (value == before) return set_content(value_text());
+  set_value(value);
+  if (options_.value == before) return;
+  if (const auto callback = on_change) callback(options_.value);
+}
+
 bool NumberInput::allows(std::string_view text) const {
   return parse(text, options_.decimals) && (options_.low < 0 || !(text.starts_with(minus) || text.starts_with('-')));
 }
 
 bool NumberInput::submitted(bool) {
-  const bool typed = content().find_first_of("0123456789") != std::string::npos;
-  change(typed ? parse(content(), options_.decimals).value_or(options_.value) : options_.value);
+  change(typed_value());
   return false; // A Form goes to its next field.
 }
 
 void NumberInput::step(int steps) {
-  // From the typed number, when there is one.
-  const bool typed = content().find_first_of("0123456789") != std::string::npos;
-  const double from = typed ? parse(content(), options_.decimals).value_or(options_.value) : options_.value;
-  change(from + steps * options_.step);
+  change(typed_value() + steps * options_.step); // From the typed number, when there is one.
 }
 
 NumberInput::Part NumberInput::part_at(Point position) const {

@@ -22,11 +22,7 @@ namespace {
 
 class World {
 public:
-  explicit World(unsigned seed) : random_(seed) {
-    resize();
-    for (int i = 0; i < 6; ++i) add(ui_);
-    if (chance(2)) ui_.add<Keyboard>();
-  }
+  explicit World(unsigned seed);
 
   void step() {
     now_ += std::chrono::milliseconds(chance(8) ? below(900) : below(60));
@@ -160,11 +156,10 @@ private:
   }
 
   void add_field(Form& form) {
-    // A field of a form must not remove the form, so these have no callbacks.
     switch (below(4)) {
-      case 0: form.add_field<TextInput>("Text", text()); break;
-      case 1: form.add_field<NumberInput>("Number"); break;
-      case 2: form.add_field<Dropdown>("Dropdown", labels()); break;
+      case 0: form.add_field<TextInput>("Text", text()).on_change = act(); break;
+      case 1: form.add_field<NumberInput>("Number").on_change = act(); break;
+      case 2: form.add_field<Dropdown>("Dropdown", labels()).on_change = act(); break;
       default:
         auto& input = form.add_field<TextInput>("Checked");
         form.set_validator(input, [&input] { return Label(input.text().size() % 2 ? "Odd" : ""); });
@@ -253,6 +248,13 @@ private:
   Ui ui_;
   Point fingers_[3];
 };
+
+World::World(unsigned seed) : random_(seed) {
+  resize();
+  ui_.on_text_focus = act();
+  for (int i = 0; i < 6; ++i) add(ui_);
+  if (chance(2)) ui_.add<Keyboard>();
+}
 
 } // namespace
 

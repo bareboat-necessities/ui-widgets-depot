@@ -27,7 +27,7 @@ build_libcxx() {
   rm -rf "$prefix" "$root/llvm" "$root/llvm-build"
   git clone --quiet --depth 1 --branch "llvmorg-$version" --filter=blob:none --sparse \
     https://github.com/llvm/llvm-project "$root/llvm"
-  git -C "$root/llvm" sparse-checkout set runtimes libcxx libcxxabi libunwind cmake llvm/cmake
+  git -C "$root/llvm" sparse-checkout set runtimes libcxx libcxxabi libunwind cmake llvm/cmake llvm/utils/llvm-lit
   cmake -S "$root/llvm/runtimes" -B "$root/llvm-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER="${CLANG:-clang}" "${clang[@]}" -DLLVM_USE_SANITIZER=MemoryWithOrigins \
     -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind" -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXX_INCLUDE_TESTS=OFF \

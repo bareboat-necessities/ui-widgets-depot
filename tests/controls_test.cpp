@@ -127,6 +127,12 @@ void keyboard_navigation() {
   CHECK(screen.ui.focused() == nullptr && !screen.ui.text("x"));
   Ui empty;
   CHECK(!empty.key(Key::tab));
+  // Tab shows the focus also where it has nowhere else to go.
+  Screen single;
+  auto& only = single.ui.add<Button>("Only");
+  single.tap(only);
+  CHECK(!single.ui.focus_visible() && single.ui.key(Key::tab) && single.ui.focused() == &only && single.ui.focus_visible());
+  CHECK(single.ui.next_wakeup() <= single.now && single.ui.key(Key::tab, true) && single.ui.focused() == &only);
 }
 
 void choices() {
@@ -430,6 +436,22 @@ void stacks() {
   const float before = row.bounds().height;
   list.set_options({"1", "2", "3"});
   CHECK(row.bounds().height == before + 96 && row.bounds().bottom() == 595 && list.bounds().y >= panel.bounds().y + 36);
+
+  // What a change leaves without any space goes from the screen as well.
+  Screen lone;
+  auto& stack = lone.ui.add<Column>();
+  auto& button = stack.add<Button>("Button");
+  const auto redraws = [&] {
+    lone.wait(16ms);
+    return !lone.ui.draw_list().primitives().empty() && lone.ui.draw_list().primitives().size() == 1;
+  };
+  CHECK(!redraws());
+  stack.set_size(button, 0);
+  CHECK(redraws());
+  stack.set_size(button, 48);
+  CHECK(!redraws());
+  stack.set_padding(1000);
+  CHECK(redraws());
 }
 
 void scrolling() {
@@ -630,6 +652,110 @@ void on_screen_keyboard() {
   CHECK(keyboard.bounds().bottom() == 580);
 }
 
+// A tap counts where the finger found the widget, although the tap itself closes the keyboard.
+void taps_that_close_the_keyboard() {
+  Screen screen;
+  auto& form = screen.ui.add<Form>();
+  screen.ui.add<Keyboard>();
+  auto& input = form.add<TextInput>();
+  for (int i = 0; i < 6; ++i) form.add<Button>("Filler");
+  auto& save = form.add<Button>("Save");
+  auto& list = form.add<ChoiceList>(std::vector<Label>{"One", "Two", "Three"});
+  int taps = 0;
+  save.on_tap = [&] { ++taps; };
+  const auto type = [&] {
+    screen.ui.focus(&input);
+    form.scroll_to(1000);
+    screen.wait(16ms);
+  };
+  type();
+  const auto before = save.bounds();
+  screen.tap(save);
+  CHECK(taps == 1 && !screen.ui.text_request() && save.bounds() != before);
+  type();
+  screen.tap({list.bounds().x + 20, list.bounds().y + 60});
+  CHECK(list.selection() == 1u);
+}
+
+void options_change_while_in_use() {
+  Screen screen;
+  auto& column = screen.ui.add<Column>();
+  auto& list = column.add<ChoiceList>(std::vector<Label>{"One", "Two"});
+  screen.ui.focus(&list);
+  list.set_options({"Only"});
+  CHECK(!list.selection() && screen.ui.key(Key::enter) && list.selection() == 0u);
+
+  auto& dropdown = column.add<Dropdown>(std::vector<Label>{"A", "B"});
+  int changes = 0;
+  dropdown.on_change = [&](std::size_t) { ++changes; };
+  const auto count = screen.ui.children().size();
+  screen.tap(dropdown);
+  CHECK(screen.ui.children().size() == count + 1);
+  dropdown.set_options({"B", "A"});
+  CHECK(screen.ui.children().size() == count && !dropdown.selection() && changes == 0);
+  // One that is disabled takes no choice from a menu that is still open.
+  screen.tap(dropdown);
+  dropdown.set_enabled(false);
+  screen.ui.key(Key::down);
+  screen.ui.key(Key::enter);
+  CHECK(screen.ui.children().size() == count && !dropdown.selection() && changes == 0);
+}
+
+void disabled_menus() {
+  Screen screen;
+  int uses = 0;
+  auto& menu = screen.ui.add<Menu>(std::vector<MenuItem>{{.text = "Item", .action = [&] { ++uses; }},
+                                                         {.text = "More", .submenu = {{.text = "Inside"}}}});
+  menu.open(Point{100, 100});
+  menu.set_enabled(false);
+  for (const auto key : {Key::down, Key::enter, Key::down, Key::down, Key::right, Key::space}) screen.ui.key(key);
+  screen.wait(16ms);
+  CHECK(uses == 0 && menu.is_open() && menu.readout() != "Inside");
+  screen.ui.key(Key::escape);
+  CHECK(!menu.is_open());
+}
+
+// The arrows follow the screen also at the ends of a selection and in a ligature.
+void arabic_arrows() {
+  Screen screen;
+  auto& input = screen.ui.add<TextInput>("\u0645\u0628");
+  screen.ui.focus(&input);
+  screen.wait(16ms);
+  const auto typed = [&](Key key) {
+    input.set_text("\u0645\u0628");
+    input.invalidate();
+    screen.wait(16ms);
+    screen.ui.key(Key::select_all);
+    screen.ui.key(key);
+    screen.ui.text("1");
+    return std::string(input.text());
+  };
+  CHECK(typed(Key::left) == "\u0645\u06281" && typed(Key::right) == "1\u0645\u0628");
+
+  input.set_text("\u0644\u0627"); // Drawn as one character.
+  screen.wait(16ms);
+  screen.ui.key(Key::right);
+  screen.ui.text("1");
+  CHECK(input.text() == "\u06441\u0627");
+}
+
+void numbers_between_steps() {
+  Screen screen;
+  auto& column = screen.ui.add<Column>();
+  auto& input = column.add<NumberInput>(NumberInput::Options{.value = 2, .low = 0, .high = 1.24, .decimals = 1});
+  int changes = 0;
+  input.on_change = [&](double) { ++changes; };
+  const double value = input.value();
+  screen.ui.focus(&input);
+  screen.ui.key(Key::enter);
+  screen.ui.focus(nullptr);
+  CHECK(input.value() == value && changes == 0);
+  screen.ui.focus(&input);
+  screen.ui.text("0.5");
+  screen.ui.focus(nullptr);
+  CHECK(input.value() == 0.5 && changes == 1);
+}
+
 } // namespace
 
 int main() {
@@ -646,5 +772,10 @@ int main() {
   tabs();
   forms();
   on_screen_keyboard();
+  taps_that_close_the_keyboard();
+  options_change_while_in_use();
+  disabled_menus();
+  arabic_arrows();
+  numbers_between_steps();
   return test::result();
 }

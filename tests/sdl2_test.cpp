@@ -100,6 +100,24 @@ int main() {
   ui.focus(&field);
   ui.focus(nullptr);
   CHECK(SDL_IsTextInputActive());
+  // The application's own callback works next to an adapter, which may come later than the focus.
+  SDL_StopTextInput();
+  int notified = 0;
+  ui.on_text_focus = [&] { ++notified; };
+  ui.focus(&field);
+  CHECK(notified == 1 && SDL_IsTextInputActive());
+  ui.focus(nullptr);
+  CHECK(notified == 2 && !SDL_IsTextInputActive());
+  {
+    Ui second;
+    second.on_text_focus = [&] { ++notified; };
+    second.focus(&second.add<TextInput>());
+    {
+      const Sdl2Input late(second);
+      CHECK(SDL_IsTextInputActive());
+    }
+    CHECK(!SDL_IsTextInputActive() && second.on_text_focus && notified == 3);
+  }
   ui.remove(field);
   CHECK(finger(SDL_FINGERDOWN, x, y));
   SDL_Event background{};

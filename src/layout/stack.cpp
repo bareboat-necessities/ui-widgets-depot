@@ -14,12 +14,14 @@ void Stack::set_gap(float gap) {
   gap_ = positive(gap);
   arrange();
   relayout();
+  invalidate(); // Children that lost their space do not ask for it themselves.
 }
 
 void Stack::set_padding(float padding) {
   padding_ = positive(padding);
   arrange();
   relayout();
+  invalidate();
 }
 
 Stack::Item Stack::item(const Widget& child) const {
@@ -32,6 +34,7 @@ void Stack::set_item(Item next) {
   items_.push_back(next);
   arrange();
   relayout();
+  invalidate();
 }
 
 void Stack::set_size(const Widget& child, float length) { set_item({&child, positive(length), -1}); }

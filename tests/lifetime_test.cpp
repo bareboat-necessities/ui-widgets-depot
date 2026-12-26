@@ -311,6 +311,59 @@ void callbacks_destroy_their_widgets() {
   CHECK(Counted::alive == 0);
 }
 
+// Callbacks of the focus come in the middle of other work.
+void focus_callbacks_destroy_widgets() {
+  for (int kind = 0; kind < 4; ++kind) {
+    Screen screen;
+    auto& ui = screen.ui;
+    auto& input = ui.add<Column>().add<TextInput>();
+    if (kind == 0) { // A menu, when it gives the focus back.
+      auto& menu = ui.add<Menu>(std::vector<MenuItem>{{.text = "Item"}});
+      ui.key(Key::tab);
+      menu.open(Point{100, 100});
+      ui.on_text_focus = [&] { ui.remove(menu); };
+      ui.key(Key::escape);
+      CHECK(ui.focused() == &input && ui.children().size() == 1);
+    } else if (kind == 1) { // The container that is removing the field.
+      ui.focus(&input);
+      ui.on_text_focus = [&] { ui.remove(*ui.children().front()); };
+      input.parent()->remove(input);
+      CHECK(ui.children().empty());
+    } else { // A form that is about to submit, through the Ui or a field of its own.
+      auto& form = ui.add<Form>();
+      auto& number = form.add_field<NumberInput>("Number");
+      bool submitted = false;
+      form.on_submit = [&] { submitted = true; };
+      ui.focus(&number);
+      ui.text("7");
+      if (kind == 2) ui.on_text_focus = [&] { ui.remove(form); };
+      else number.on_change = [&](double) { ui.remove(form); };
+      CHECK(!form.submit() && !submitted && ui.children().size() == 1);
+    }
+  }
+}
+
+// A child that takes the panel with it when the panel claims a long press.
+class Fragile : public Counted {
+protected:
+  bool on_gesture(const Gesture& gesture) override {
+    if (gesture.kind != Gesture::Kind::cancel) return false;
+    parent()->parent()->remove(*parent());
+    return true;
+  }
+};
+
+void long_presses_end_with_their_widget() {
+  Screen screen;
+  auto& column = screen.ui.add<Column>();
+  auto& child = column.add<Fragile>();
+  column.on_long_press = [] {};
+  screen.wait(16ms);
+  screen.down(middle(child));
+  for (int i = 0; i < 20; ++i) screen.wait(100ms);
+  CHECK(screen.ui.children().empty());
+}
+
 // A callback may replace or clear itself while it runs.
 void callbacks_replace_themselves() {
   Screen screen;
@@ -563,6 +616,8 @@ int main() {
   containers_own_their_children();
   widgets_move_between_trees();
   callbacks_destroy_their_widgets();
+  focus_callbacks_destroy_widgets();
+  long_presses_end_with_their_widget();
   callbacks_replace_themselves();
   contents_may_overlap();
   arguments_are_copied();

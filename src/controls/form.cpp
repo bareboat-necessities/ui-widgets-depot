@@ -101,8 +101,9 @@ bool Form::validate() {
 }
 
 bool Form::submit() {
+  const std::weak_ptr<const bool> alive = alive_;
   if (auto* root = ui()) root->focus(nullptr);
-  if (!validate()) return false;
+  if (alive.expired() || !validate()) return false; // The callbacks of the field being edited may remove the form.
   if (const auto callback = on_submit) callback();
   return true;
 }

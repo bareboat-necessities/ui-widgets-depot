@@ -45,7 +45,7 @@ public:
   void set_page(std::size_t page, bool animated = true);
   // Without the dots only a swipe or the application changes the page.
   void set_dots_visible(bool visible);
-  std::function<void(std::size_t)> on_change; // After every change of the page.
+  std::function<void(std::size_t)> on_change; // After the user or set_page() changes the page.
   static constexpr float dots_height = 32;
 
 protected:

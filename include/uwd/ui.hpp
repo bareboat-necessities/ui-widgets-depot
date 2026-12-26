@@ -68,6 +68,8 @@ public:
   std::optional<TextRequest> text_request() const override { return focus_ ? focus_->text_request() : std::nullopt; }
   // Called when another text field gets the focus, when it is tapped again and when none has it any more.
   std::function<void()> on_text_focus;
+  // The same for an adapter such as Sdl2Input, which sets it.
+  std::function<void()> text_focus_adapter;
 
   static constexpr float drag_threshold = 10;
   static constexpr auto long_press_delay = std::chrono::milliseconds(500);

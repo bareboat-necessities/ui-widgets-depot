@@ -20,11 +20,12 @@ TimePoint event_time(std::uint32_t timestamp) {
 } // namespace
 
 Sdl2Input::Sdl2Input(Ui& ui) : ui_(ui) {
-  ui_.on_text_focus = [this] { text_focus(); };
+  ui_.text_focus_adapter = [this] { text_focus(); };
+  if (ui_.text_request()) text_focus();
 }
 
 Sdl2Input::~Sdl2Input() {
-  ui_.on_text_focus = nullptr;
+  ui_.text_focus_adapter = nullptr;
   if (started_text_) SDL_StopTextInput();
 }
 
@@ -137,7 +138,8 @@ bool Sdl2Input::key(const SDL_KeyboardEvent& event) {
       case SDLK_c:
       case SDLK_x:
         if (request->selected.empty()) return true;
-        SDL_SetClipboardText(std::string(request->selected).c_str());
+        // Nothing is cut that did not reach the clipboard.
+        if (SDL_SetClipboardText(std::string(request->selected).c_str()) != 0) return true;
         return code == SDLK_c || ui_.key(Key::backspace);
       case SDLK_v:
         if (char* text = SDL_GetClipboardText()) {

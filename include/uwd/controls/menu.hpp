@@ -62,6 +62,7 @@ private:
   bool reveal_ = false;    // Show the current row with the next frame.
   bool transient_ = false; // Removes itself when it closes.
   const Widget* opener_ = nullptr; // Had the keyboard before. It may be gone, so only compare it.
+  const Widget* owner_ = nullptr;  // The Dropdown. Only compare it, too.
 };
 
 } // namespace uwd

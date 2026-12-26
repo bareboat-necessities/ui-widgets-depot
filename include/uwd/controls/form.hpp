@@ -3,6 +3,8 @@
 #include "uwd/controls/control.hpp"
 #include "uwd/layout/scroll_view.hpp"
 
+#include <memory>
+
 namespace uwd {
 
 // Labelled fields under each other, with labels beside the fields on a wide
@@ -47,6 +49,7 @@ private:
   class Field;
   void adopt_field(Label label, std::unique_ptr<Widget> widget);
   Field* find(const Widget& field) const;
+  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true); // Ends with the form.
 };
 
 } // namespace uwd

@@ -71,9 +71,9 @@ bool Ui::update(TimePoint now) {
     const auto finger = contacts_[0] ? *contacts_[0] : *contacts_[1];
     Widget* user = nullptr;
     if (dispatch(target_, {.kind = Kind::long_press, .position = finger.last, .start = finger.start}, &user) && phase_ == Phase::finished) {
-      if (user != target_) cancel_press();
-      holder_ = user;
+      holder_ = user; // Forgotten if a callback removes it.
       held_at_ = now;
+      if (user != target_) cancel_press();
     }
   } else if (holder_ && now >= held_at_ + hold_interval) {
     held_at_ = now;
@@ -151,7 +151,9 @@ void Ui::focus_changed() {
   if (notify) arrange(); // Shows or hides a Keyboard.
   if (focus_)
     for (auto* ancestor = focus_->parent_; ancestor; ancestor = ancestor->parent_) ancestor->reveal(focus_->bounds());
-  if (const auto callback = notify ? on_text_focus : nullptr) callback();
+  if (!notify) return;
+  if (text_focus_adapter) text_focus_adapter();
+  if (const auto callback = on_text_focus) callback(); // Last, because it may remove anything.
 }
 
 void Ui::focus(Widget* widget) {
@@ -171,7 +173,7 @@ void Ui::focus(Widget* widget) {
   focus_changed();
 }
 
-// The next widget in the order of the tree that takes the focus, starting over at the end.
+// The next widget in the order of the tree that takes the focus, starting over at the end. It may be the same one.
 Widget* Ui::neighbour(bool backwards) const {
   Widget *first = nullptr, *last = nullptr, *before = nullptr, *after = nullptr;
   bool passed = false;
@@ -191,7 +193,8 @@ Widget* Ui::neighbour(bool backwards) const {
   };
   visit(visit, *this);
   if (!passed) return backwards ? last : first;
-  return backwards ? (before ? before : last) : (after ? after : first);
+  auto* next = backwards ? (before ? before : last) : (after ? after : first);
+  return next ? next : focus_;
 }
 
 Ui::Contact* Ui::contact(std::int64_t id) {
@@ -317,7 +320,7 @@ bool Ui::pointer_up(std::int64_t id, Point position, TimePoint time) {
     forget(id);
     return true;
   }
-  const auto finger = *contact(id);
+  auto finger = *contact(id);
   auto* target = target_;
   bool tapped = phase_ == Phase::pressed;
   for (auto& other : contacts_)
@@ -332,9 +335,20 @@ bool Ui::pointer_up(std::int64_t id, Point position, TimePoint time) {
   if (released && target) {
     const auto slot = dispatching_.size();
     dispatching_.push_back(target);
-    if (target->bounds().contains(position) && !docked(target)) focus(target);
+    const auto before = target->bounds();
+    if (before.contains(position) && !docked(target)) focus(target);
     target = dispatching_[slot];
     dispatching_.resize(slot);
+    if (target && target->bounds() != before && !before.empty()) {
+      // The on-screen keyboard came or went, and moved the target from under the finger.
+      const auto& after = target->bounds();
+      const auto follow = [&](Point point) {
+        return Point{after.x + (point.x - before.x) * (after.width / before.width),
+                     after.y + (point.y - before.y) * (after.height / before.height)};
+      };
+      position = follow(position);
+      finger.start = follow(finger.start);
+    }
     if (send(target, {.kind = Kind::release, .position = position, .start = finger.start})) tapped = false;
     if (!target) return true;
   }
@@ -391,6 +405,7 @@ bool Ui::key(Key key, bool shift) {
   auto* next = key == Key::tab ? neighbour(shift) : nullptr;
   if (!next) return false;
   focus_visible_ = true;
+  next->invalidate();
   focus(next);
   return true;
 }

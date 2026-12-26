@@ -161,11 +161,11 @@ std::unique_ptr<Widget> Container::remove(Widget& child) {
   if (at == children_.end()) return nullptr;
   auto removed = std::move(*at);
   children_.erase(at);
-  detached(child);
   child.parent_ = nullptr;
   invalidate();
   arrange();
   relayout();
+  detached(child); // Last, because the loss of the focus has a callback that may remove this container.
   return removed;
 }
 

@@ -135,8 +135,8 @@ ui.add<uwd::Keyboard>();  // Appears while a field needs it. Leave it out on pho
 
 - Rows are 48 units high, enough for a fingertip. A touch counts when the finger lifts from the control, however long it lasted and also if it slipped a little, because boats move. A drag scrolls or turns the page instead.
 - The Tab key, arrows, Enter, the space bar and Escape reach everything without a touchscreen. `ui.focus()` moves the focus from code.
-- Setters do not call `on_change`. Only the user's actions do.
-- A callback may remove its own widget, so `on_submit` can close its form. Only a validator and the `on_change` of a field in a form may not remove the form.
+- Setting a value does not call `on_change`. Only the user's actions do. `Tabs::set_tab()` and `Pages::set_page()` do call it.
+- A callback may remove its own widget, so `on_submit` can close its form. Only a validator may not remove the form.
 - The controls show only your texts, so there is nothing to translate in them. `Keyboard::set_letters()` takes other alphabets than QWERTY.
 - Input methods that compose characters, as for Chinese and Japanese, deliver only the finished text.
 

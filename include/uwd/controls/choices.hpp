@@ -94,6 +94,7 @@ protected:
 
 private:
   void choose(std::size_t option);
+  void close_menu();
   std::vector<Label> options_;
   Label placeholder_;
   std::optional<std::size_t> selection_;

@@ -371,6 +371,10 @@ void grids() {
   grid.set_padding(0);
   auto &left = grid.add<Probe>(), &right = grid.add<Probe>();
   CHECK(left.bounds() == Rect{0, 0, 200, 200} && right.bounds() == Rect{200, 0, 200, 200});
+  ui.update(t0 + 1h);
+  grid.set_padding(5000); // Nothing is left to see.
+  CHECK(ui.update(t0 + 2h));
+  grid.set_padding(0);
   const auto removed = grid.remove(left);
   CHECK(removed && right.bounds() == Rect{0, 0, 400, 200});
 }
