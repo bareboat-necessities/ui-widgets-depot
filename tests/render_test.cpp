@@ -77,7 +77,13 @@ void icons() {
         return (shape.a[0] + shape.a[2]) / 2;
     return -1.0f;
   };
-  CHECK(near(icon_center(), 80, 0.01));
+  for (const auto& theme : {Theme::day(), Theme::dusk(), Theme::night()}) {
+    ui.set_theme(theme);
+    CHECK(near(icon_center(), 80, 0.01));
+    for (const auto& shape : ui.draw_list().primitives())
+      if (shape.kind == Primitive::glyph) CHECK(shape.fill == theme.text);
+  }
+  static_assert(Icon::mob == Icon::alarm_pob);
   button.set_text("Depth");
   CHECK(near(icon_center(), 20, 0.01));
   ui.set_language(Language::ar);

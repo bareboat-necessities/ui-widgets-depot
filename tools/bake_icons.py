@@ -20,6 +20,14 @@ sensor-gps-bad sensor-gps-low sensor-gps-medium sensor-gps-full heading-n-up-pro
 radar-iec radar-range-iec radar-gain-iec chart-radar-overlay-iec ais-target-activated-iec ais-target-sleeping-iec ais-target-dangerous-iec ais-sar-vessel-iec
 ship ship-sailboat ship-yacht ship-fishing ship-tugboat ship-container ship-tanker ship-wreck-iec
 buoy-default buoy-mooring-can sign-lifebuoy vessel-in-distress engine propulsion-rudder propulsion-azimuth-thruster propulsion-tunnel-thruster
+waypoint-optional-iec waypoint-active-filled waypoint-next-filled event-marker-iec satellite-off satellite-low satellite-medium satellite-full
+alarm alarm-general alarm-fire alarm-aground alarm-pob alarm-abandon com-radio-emergency alarm-signal-fail
+alarm-unacknowledged-iec alarm-acknowledged-outlined alarm-silenced-outlined alarm-rectified-outlined ais-aton-physical-iec ais-aton-virtual-iec ais-locating-device-active-iec ais-locatingdevice-lost-iec
+ais-headingline-iec ais-headingline-turn-iec aircraft-helicopter vessel-in-distress-ais command-auto-track manual command-take command-in
+weather clear-day clear-night partlycloudy-day cloudy fog rain lightning-rain
+heavy-rain snow wave temperature-air wind-true-5 wind-apparent-5 diesel-engine propulsion-main-engine
+lights light-lantern-on light-lantern-off light-lantern-port light-lantern-stbd light-aol light-aol-off light-deck
+bilge pump-static-horizontal light-lantern-port-off light-lantern-stbd-off tank energy-fuel energy-oil sensor-water-drop-google
 """.split()
 ROOT = Path(__file__).resolve().parents[1]
 SIZE, COLUMNS, SAMPLE, SPREAD = 64, 16, 6, 3
@@ -55,7 +63,7 @@ def main(package):
         out.write("namespace uwd {\n\nenum class Icon {\n  none,\n")
         for name in NAMES:
             out.write(f"  {name.replace('-', '_')},\n")
-        out.write("  count\n};\n\n} // namespace uwd\n")
+        out.write("  count,\n  mob = alarm_pob,  // Person overboard.\n};\n\n} // namespace uwd\n")
     with (ROOT / "src/text/icon_data.inc").open("w", encoding="ascii", newline="\n") as out:
         out.write("// OpenBridge 1.0.1 SVGs converted to distance fields by tools/bake_icons.py.\n")
         out.write("// Apache-2.0. See third_party/openbridge.\n")
