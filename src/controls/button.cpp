@@ -11,6 +11,11 @@ void Button::set_text(Label text) {
   invalidate();
 }
 
+void Button::set_icon(Icon icon) {
+  icon_ = icon;
+  invalidate();
+}
+
 void Button::set_style(Style style) {
   style_ = style;
   invalidate();
@@ -34,8 +39,22 @@ void Button::draw(Frame& frame) {
     ink = ink.with_opacity(detail::disabled_opacity);
   }
   frame.paint.box(bounds(), detail::corner, fill, border, 1);
-  frame.paint.text(text, {bounds().x + bounds().width / 2, bounds().y + bounds().height / 2}, detail::text_size, ink,
-                   Align::center, filled, std::max(1.0f, bounds().width - detail::side_padding));
+  auto label = bounds();
+  if (icon_ != Icon::none) {
+    const auto inner = bounds().inset(6);
+    if (text.empty()) {
+      frame.paint.icon(icon_, inner, ink);
+    } else if (!inner.empty()) {
+      const float side = std::min({inner.height, inner.width / 3, 28.0f});
+      const bool rtl = right_to_left(frame.language());
+      frame.paint.icon(icon_, {rtl ? inner.right() - side : inner.x, inner.y, side, inner.height}, ink);
+      label.width -= side + 6;
+      if (!rtl) label.x += side + 6;
+    }
+  }
+  if (!text.empty())
+    frame.paint.text(text, {label.x + label.width / 2, label.y + label.height / 2}, detail::text_size, ink,
+                     Align::center, filled, std::max(1.0f, label.width - detail::side_padding));
   draw_focus(frame, bounds(), detail::corner);
 }
 

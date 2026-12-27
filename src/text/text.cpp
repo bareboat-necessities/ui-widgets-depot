@@ -2,6 +2,7 @@
 
 #include "text/shaping.hpp"
 #include "uwd/font.hpp"
+#include "uwd/painter.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -17,14 +18,35 @@ namespace {
 static_assert(std::endian::native == std::endian::little, "The atlas is stored in little-endian words");
 #include "font_data.inc"
 
+constexpr int cell = 64;
+constexpr int columns = atlas_width / cell;
+constexpr int rows = (static_cast<int>(Icon::count) - 1 + columns - 1) / columns;
+constexpr int full_height = atlas_height + rows * cell;
+static_assert(atlas_width == 1024 && atlas_spread == 3);
+static_assert(sizeof(atlas_words) == atlas_width * full_height);
+
 } // namespace
 
 const FontAtlas& default_font() {
-  static const FontAtlas font{reinterpret_cast<const std::uint8_t*>(atlas_words), atlas_width, atlas_height,
+  static const FontAtlas font{reinterpret_cast<const std::uint8_t*>(atlas_words), atlas_width, full_height,
                               atlas_em, atlas_spread,
                               {regular_glyphs, regular_cap_height, regular_japanese},
                               {bold_glyphs, bold_cap_height, bold_japanese}};
   return font;
+}
+
+void Painter::icon(Icon symbol, Rect area, Color color) {
+  if (symbol <= Icon::none || symbol >= Icon::count || area.empty() || font_->pixels != default_font().pixels) return;
+  const int index = static_cast<int>(symbol) - 1;
+  const float u = static_cast<float>((index % columns) * cell);
+  const float v = static_cast<float>(atlas_height + (index / columns) * cell);
+  // The 56-texel SVG viewport has four texels of filtering space on each side.
+  const auto fit = fit_box(area, 56, 56);
+  const auto start = map({fit.origin.x - 4 * fit.scale, fit.origin.y - 4 * fit.scale});
+  const float side = cell * fit.scale * transform_.scale;
+  if (!(side > 0)) return;
+  add({{start.x, start.y, start.x + side, start.y + side}, {u, v, u + cell, v + cell},
+       color, {}, Primitive::glyph});
 }
 
 const Glyph& FontFace::find(char32_t code, Language language) const {

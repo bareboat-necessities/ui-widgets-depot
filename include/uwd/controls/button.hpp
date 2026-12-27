@@ -12,6 +12,7 @@ public:
 
   void set_text(Label text);
   void set_style(Style style);
+  void set_icon(Icon icon); // Empty text centers the icon. Icon::none restores text only.
 
 protected:
   void draw(Frame& frame) override;
@@ -19,6 +20,7 @@ protected:
 private:
   Label text_;
   Style style_;
+  Icon icon_ = Icon::none;
 };
 
 } // namespace uwd

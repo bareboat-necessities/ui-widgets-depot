@@ -42,6 +42,50 @@ struct Canvas {
 
 bool near(double a, double b, double tolerance) { return std::abs(a - b) <= tolerance; }
 
+void icons() {
+  for (int i = 1; i < static_cast<int>(Icon::count); ++i) {
+    const auto icon = static_cast<Icon>(i);
+    Canvas small([&](Painter& p) { p.icon(icon, {0, 0, 24, 24}, red); });
+    Canvas large([&](Painter& p) {
+      p.push({10, 20}, 2);
+      p.icon(icon, {0, 0, 40, 24}, red);
+    });
+    CHECK(small.area() > 1);
+    CHECK(near(large.area(), 4 * small.area(), small.area() + 4));
+    for (int y = 0; y < Canvas::size; ++y)
+      for (int x = 0; x < Canvas::size; ++x) {
+        const Color c = large.at(x, y);
+        if (c.a) CHECK(c.r == c.a && c.g == 0 && c.b == 0 && x >= 26 && x < 74 && y >= 20 && y < 68);
+      }
+  }
+  Canvas blank([](Painter& p) {
+    p.icon(Icon::none, {0, 0, 48, 48}, white);
+    p.icon(Icon::count, {0, 0, 48, 48}, white);
+    p.icon(Icon::depth, {}, white);
+  });
+  CHECK(blank.area() == 0);
+
+  Ui ui;
+  ui.set_viewport(160, 48);
+  auto& button = ui.add<Button>();
+  button.set_bounds({0, 0, 160, 48});
+  button.set_icon(Icon::depth);
+  const auto icon_center = [&]() {
+    ui.update(TimePoint{});
+    for (const auto& shape : ui.draw_list().primitives())
+      if (shape.kind == Primitive::glyph && shape.b[2] - shape.b[0] == 64)
+        return (shape.a[0] + shape.a[2]) / 2;
+    return -1.0f;
+  };
+  CHECK(near(icon_center(), 80, 0.01));
+  button.set_text("Depth");
+  CHECK(near(icon_center(), 20, 0.01));
+  ui.set_language(Language::ar);
+  CHECK(near(icon_center(), 140, 0.01));
+  button.set_icon(Icon::none);
+  CHECK(icon_center() == -1);
+}
+
 void shapes() {
   constexpr double pi = std::numbers::pi;
   const Canvas box([](Painter& p) { p.box({10, 20, 30, 40}, 0, red); });
@@ -201,6 +245,7 @@ void dial_labels() {
 } // namespace
 
 int main() {
+  icons();
   shapes();
   blending_and_clipping();
   text();

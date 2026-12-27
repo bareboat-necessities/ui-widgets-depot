@@ -113,6 +113,7 @@ void ControlsDemo::build_actions(Column& column) {
   row.add<Button>("Flat", Button::Style::flat).on_tap = report("Flat");
   row.add<Button>("Disabled").set_enabled(false);
   auto& alarm = column.add<Button>("Hold to sound the alarm", Button::Style::danger);
+  alarm.set_icon(Icon::sign_lifebuoy);
   alarm.on_tap = report("Hold it longer");
   alarm.on_long_press = report("Alarm!");
 }
