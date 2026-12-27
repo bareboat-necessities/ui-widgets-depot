@@ -3,6 +3,7 @@
 #include "uwd/draw_list.hpp"
 #include "uwd/font.hpp"
 #include "uwd/geometry.hpp"
+#include "uwd/icon.hpp"
 
 #include <string_view>
 
@@ -38,6 +39,8 @@ public:
   void line(Point from, Point to, float width, Color color);
   // Clockwise from one bearing to a larger one. The radius is the centre line.
   void arc(Point center, float radius, float width, float from, float to, Color color, bool round_caps);
+  // Center a square OpenBridge symbol in area. Requires the built-in atlas.
+  void icon(Icon symbol, Rect area, Color color);
   void triangle(Point a, Point b, Point c, Color color);
   // The horizon crosses the disc `offset` along `normal_bearing` from the centre.
   void horizon(Point center, float radius, float offset, float normal_bearing, Color sky, Color ground);

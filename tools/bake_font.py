@@ -192,6 +192,7 @@ def main():
         out.write("alignas(8) constexpr std::uint64_t atlas_words[] = {\n")
         for start in range(0, len(words), 8):
             out.write(",".join(f"0x{int(w):x}" for w in words[start : start + 8]) + ",\n")
+        out.write('#include "icon_data.inc"\n')
         out.write("};\n")
     print(f"{len(characters)} characters per weight and {len(tables[1])} Japanese shapes, "
           f"atlas {atlas.shape[1]}x{atlas.shape[0]}, {atlas.size / 1024:.0f} KiB")

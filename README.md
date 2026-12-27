@@ -143,6 +143,51 @@ ui.add<uwd::Keyboard>();  // Appears while a field needs it. Leave it out on pho
 
 [`examples/controls_demo.cpp`](examples/controls_demo.cpp) uses all of them.
 
+## Marine icons
+
+[128 OpenBridge symbols](include/uwd/icon.hpp) cover chart controls, instruments and onboard systems. The gallery groups them by use.
+
+![Day, dusk and night colors with anchor sizes from 16 to 96 pixels](docs/icon-themes.png)
+
+Buttons follow the active theme automatically. In a custom widget, use `frame.theme.text` for ordinary symbols and roles such as `frame.theme.port`, `frame.theme.starboard` and `frame.theme.red` for status colors. A fixed RGB tint stays the same across themes.
+
+| Group | Examples from `uwd::Icon` |
+| --- | --- |
+| Waypoints and GPS | `waypoint_add_iec`, `waypoint_edit_iec`, `waypoint_next_iec`, `sensor_gps_full` |
+| Alarms and rescue | `alarm_general`, `alarm_fire`, `alarm_aground`, `mob` (alias of `alarm_pob`) |
+| AIS | `ais_target_activated_iec`, `ais_target_dangerous_iec`, `ais_aton_virtual_iec` |
+| Weather and instruments | `weather`, `fog`, `wind_true_5`, `wind_apparent_5`, `engine`, `diesel_engine` |
+| Autopilot | `command_autopilot`, `command_auto_track`, `manual` |
+| Navigation lights | `light_lantern_port`, `light_lantern_stbd`, `light_aol` |
+| Bilge and tanks | `bilge`, `pump_static_horizontal`, `tank`, `energy_fuel`, `energy_oil`, `sensor_water_drop_google` |
+
+![OpenBridge symbols rendered by uwd](docs/openbridge.png)
+
+```cpp
+auto& route = ui.add<uwd::Button>("Route");
+route.set_bounds({0, 0, 144, 48});
+route.set_icon(uwd::Icon::route_planning);
+
+auto& anchor = ui.add<uwd::Button>();
+anchor.set_bounds({152, 0, 48, 48});
+anchor.set_icon(uwd::Icon::anchorwatch);
+
+// In a custom widget's draw(uwd::Frame& frame)
+frame.paint.icon(uwd::Icon::depth, {12, 12, 32, 32}, frame.theme.text);
+```
+
+Buttons use the label color and place the icon before the label, including in right-to-left layouts. Empty labels center the symbol. Pass `Icon::none` to clear it. The painter fits the square SVG viewport inside the given rectangle. Use 16–96 framebuffer pixels for typical controls. Supply color and context for state indicators such as dangerous AIS targets.
+
+Each icon uses one glyph quad in the built-in atlas. The 128 symbols add 512 KiB to the atlas and need no runtime assets. A custom font atlas without these fields skips icons. The fields preserve the SVG silhouettes at UI sizes. They do not reproduce multicolor artwork or provide unlimited vector zoom.
+
+To regenerate, install CairoSVG, Pillow, NumPy and SciPy, then run from the repository root with npm available.
+
+```sh
+work=$(mktemp -d)
+(cd "$work" && npm pack --ignore-scripts @oicl/openbridge-webcomponents@1.0.1 && tar xzf ./*.tgz)
+python3 tools/bake_icons.py "$work/package"
+```
+
 ## Phones
 
 `Sdl2Input` opens the system's keyboard for a text field and closes it again. Android's back button first closes an open menu. Three things are up to the application:
@@ -193,14 +238,14 @@ The showcase at 1024×600, with 31 instruments on five pages and a page of contr
 | | |
 | --- | --- |
 | Heap for all instruments, controls, history and the draw list | 197 KiB |
-| Vulkan memory, including the font | 2.0 MiB with two frames in flight |
+| Vulkan memory, including the font | about 2.5 MiB with two frames in flight |
 | Draw calls for a page | 1 for instruments, about 10 for controls |
 | CPU time to record a page | 0.01 to 0.1 ms |
 | Heap allocations per frame once running | None, which a test enforces |
 
 These come from an x86-64 machine with a software Vulkan driver. **It has not been measured on a Raspberry Pi yet.** Run `./build/benchmark` there for CPU time and heap. Chart history takes 16 bytes per sample.
 
-Every shape is one quad whose edges the fragment shader smooths, so the widgets look the same with or without multisampling. The font is a distance field that stays sharp at any size. With the characters of all languages it takes 1.9 MiB in the program and again in Vulkan memory.
+Every shape is one quad whose edges the fragment shader smooths, so the widgets look the same with or without multisampling. The font is a distance field that stays sharp at any size. With the characters of all languages and the marine icons it takes 2.4 MiB in the program and again in Vulkan memory.
 
 ## Differences from gtk-gauges
 
@@ -247,3 +292,5 @@ After the tests, `build-sanitize/address/tests/uwd_random_test 1000 500` tries 5
 ## Licence
 
 [MIT](LICENSE). The font data comes from [Montserrat](https://github.com/JulietaUla/Montserrat) and [Noto Sans](https://github.com/notofonts) under the SIL Open Font License, with the copyright notices of [Montserrat](third_party/montserrat/OFL.txt) and [Noto](third_party/noto/OFL.txt).
+
+The [OpenBridge icon data](third_party/openbridge/OpenBridge.txt) comes from @oicl/openbridge-webcomponents 1.0.1 under [Apache 2.0](third_party/openbridge/Apache-2.0.txt).

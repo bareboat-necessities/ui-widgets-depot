@@ -1,0 +1,10 @@
+OpenBridge marine icons
+Copyright (c) OpenBridge Components AS
+https://github.com/Ocean-Industries-Concept-Lab/openbridge-webcomponents
+https://www.npmjs.com/package/@oicl/openbridge-webcomponents/v/1.0.1
+
+The selected SVGs in src/icons/icon-*.ts of release 1.0.1 are distributed
+under the Apache License, Version 2.0 (see Apache-2.0.txt). The depot
+converted their alpha silhouettes to monochrome signed distance fields
+in src/text/icon_data.inc. The galleries render those fields with theme colors.
+See tools/bake_icons.py for the source names and conversion.
