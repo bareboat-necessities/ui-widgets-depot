@@ -132,6 +132,7 @@ Call `set_interaction_enabled(true)` on a chart to make it respond to touch: tap
 | `Dropdown` | `lv_dropdown` | One of several options in little space |
 | `Menu` | `lv_menu` | Actions and submenus, opened next to a widget or at a point |
 | `TextInput` | `lv_textarea` | A line of text or a password, with selection and clipboard |
+| `HostInput`, `IPv4Input`, `PortInput` | `lv_textarea` | A host name or IP literal, an IPv4 address, or a port, each with a matching keyboard |
 | `NumberInput` | `lv_spinbox` | A number with a range, a step and a unit, typed or stepped |
 | `Keyboard` | `lv_keyboard` | Letters or digits on the screen, for systems without such a keyboard |
 | `Tabs` | `lv_tabview` | Panels to tap or swipe through, with the bar at the top or bottom |
@@ -165,7 +166,27 @@ ui.add<uwd::Keyboard>();  // Appears while a field needs it. Leave it out on pho
 - The controls show only your texts, so there is nothing to translate in them. `Keyboard::set_letters()` takes other alphabets than QWERTY.
 - Input methods that compose characters, as for Chinese and Japanese, deliver only the finished text.
 
-[`examples/controls_demo.cpp`](examples/controls_demo.cpp) uses all of them.
+[`examples/controls_demo.cpp`](examples/controls_demo.cpp) shows how to combine the controls.
+
+### Network fields
+
+Include `<uwd/controls/network_input.hpp>` or `<uwd/uwd.hpp>`. Each field
+keeps the editable text, including incomplete values. Validate on submission
+and supply error messages in the application's language.
+
+```cpp
+auto& host = form.add_field<uwd::HostInput>("Server", "printer.local");
+auto& port = form.add_field<uwd::PortInput>("Port", "8080");
+form.set_validator(host, [&] { return uwd::Label(host.valid() ? "" : "Check the server name or address"); });
+form.set_validator(port, [&] { return uwd::Label(port.value() ? "" : "Enter a port from 1 to 65535"); });
+```
+
+`HostInput` accepts local names (including underscores), dotted IPv4 and
+bracketed IPv6 such as `[::1]`. Its symbol keys include brackets and a colon.
+`HostInput::valid_server()` checks the same syntax with an optional port.
+For a field limited to four decimal octets, use `IPv4Input` and its digit
+and dot keypad. `PortInput::value()` returns an optional 16-bit port. These
+checks are local and do not query DNS or connect to a server.
 
 ## Marine icons
 
