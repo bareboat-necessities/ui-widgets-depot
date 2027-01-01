@@ -9,6 +9,7 @@
 #include "uwd/controls/form.hpp"
 #include "uwd/controls/keyboard.hpp"
 #include "uwd/controls/menu.hpp"
+#include "uwd/controls/network_input.hpp"
 #include "uwd/controls/tabs.hpp"
 #include "uwd/controls/text_input.hpp"
 #include "uwd/layout/scroll_view.hpp"

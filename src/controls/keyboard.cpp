@@ -13,6 +13,10 @@ namespace {
 
 constexpr float key_height = 54, padding = 4, gap = 5;
 
+bool keypad(InputKind kind) {
+  return kind == InputKind::number || kind == InputKind::ipv4 || kind == InputKind::digits;
+}
+
 } // namespace
 
 Keyboard::Keyboard() : Keyboard({{"qwertyuiop", "asdfghjkl", "zxcvbnm"}, {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"}}) {}
@@ -21,7 +25,7 @@ Keyboard::Keyboard(Letters letters) : letters_(std::move(letters)) {}
 
 void Keyboard::set_letters(Letters letters) {
   letters_ = std::move(letters);
-  layer_ = kind_ == InputKind::number ? Layer::number : Layer::lower;
+  layer_ = keypad(kind_) ? Layer::number : Layer::lower;
   lay_out();
   invalidate();
   relayout();
@@ -42,7 +46,7 @@ std::optional<InputKind> Keyboard::wanted() const {
 float Keyboard::docked_height(Rect area) const {
   const auto kind = wanted();
   if (!kind) return 0;
-  const auto rows = static_cast<float>(*kind == InputKind::number ? 4 : letters_.lower.size() + 1);
+  const auto rows = static_cast<float>(keypad(*kind) ? 4 : letters_.lower.size() + 1);
   return std::min(rows * key_height, area.height * 0.55f) + 2 * padding;
 }
 
@@ -73,18 +77,34 @@ void Keyboard::lay_out() {
   if (layer_ == Layer::number) {
     for (const auto* digits : {"789", "456", "123"}) rows.push_back(characters(digits));
     rows[0].push_back({Action::backspace, {}});
-    rows[1].push_back({Action::type, "-"});
-    rows[2].push_back({Action::type, "."});
-    rows.push_back({{Action::type, "0", 2}, {Action::hide, {}}, {Action::enter, {}}});
+    if (kind_ == InputKind::number) {
+      rows[1].push_back({Action::type, "-"});
+      rows[2].push_back({Action::type, "."});
+      rows.push_back({{Action::type, "0", 2}, {Action::hide, {}}, {Action::enter, {}}});
+    } else {
+      rows[1].push_back({Action::hide, {}});
+      rows[2].push_back({Action::enter, {}});
+      rows.push_back({{Action::type, "0", 3}});
+      if (kind_ == InputKind::ipv4) rows.back().push_back({Action::type, "."});
+      else rows.back().front().width = 4;
+    }
   } else {
     const bool symbols = layer_ == Layer::symbols;
     static const std::vector<std::string> signs{"1234567890", "@#%&*-+=()", "/:;\"'!?_"};
-    for (const auto& row : symbols ? signs : layer_ == Layer::upper ? letters_.upper : letters_.lower) rows.push_back(characters(row));
+    static const std::vector<std::string> address{"1234567890", "abcdef", "[]:"};
+    const bool host = kind_ == InputKind::host;
+    const auto& symbols_layout = host ? address : signs;
+    for (const auto& row : symbols ? symbols_layout : layer_ == Layer::upper ? letters_.upper : letters_.lower)
+      rows.push_back(characters(row));
     if (rows.empty()) rows.emplace_back();
     if (!symbols) rows.back().insert(rows.back().begin(), Key{Action::shift, {}, 1.4f});
     rows.back().push_back({Action::backspace, {}, 1.4f});
-    rows.push_back({symbols ? Key{Action::letters, "ABC", 1.6f} : Key{Action::symbols, "?123", 1.6f},
-                    {Action::type, ","}, {Action::type, " ", 4}, {Action::type, "."}, {Action::hide, {}, 1.2f}, {Action::enter, {}, 1.6f}});
+    const auto toggle = symbols ? Key{Action::letters, "ABC", 1.6f} : Key{Action::symbols, "?123", 1.6f};
+    if (host)
+      rows.push_back({toggle, {Action::type, "-", 1.6f}, {Action::type, "_", 1.6f}, {Action::type, ".", 2.4f},
+                      {Action::hide, {}, 1.2f}, {Action::enter, {}, 1.6f}});
+    else
+      rows.push_back({toggle, {Action::type, ","}, {Action::type, " ", 4}, {Action::type, "."}, {Action::hide, {}, 1.2f}, {Action::enter, {}, 1.6f}});
   }
   caps_.clear();
   const auto area = bounds().inset(padding);
@@ -159,7 +179,7 @@ void Keyboard::draw(Frame& frame) {
   if (!kind) return;
   if (*kind != kind_ || caps_.empty()) {
     kind_ = *kind;
-    layer_ = kind_ == InputKind::number ? Layer::number : Layer::lower;
+    layer_ = keypad(kind_) ? Layer::number : Layer::lower;
     lay_out();
   }
   auto& paint = frame.paint;

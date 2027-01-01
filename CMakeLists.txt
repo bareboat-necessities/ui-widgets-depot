@@ -70,6 +70,7 @@ uwd_library(core
   src/controls/form.cpp
   src/controls/keyboard.cpp
   src/controls/menu.cpp
+  src/controls/network_input.cpp
   src/controls/tabs.cpp
   src/controls/text_input.cpp
   src/instruments/circular_gauge.cpp

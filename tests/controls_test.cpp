@@ -334,6 +334,83 @@ void text_inputs() {
   }
 }
 
+void network_inputs() {
+  Screen screen;
+  auto& form = screen.ui.add<Form>();
+  auto& host = form.add_field<HostInput>("Host");
+  auto& address = form.add_field<IPv4Input>("Bind");
+  auto& port = form.add_field<PortInput>("Port");
+  auto& keyboard = screen.ui.add<Keyboard>();
+  for (const auto* text : {"localhost", "test-1.local", "pc_2", "192.0.2.1", "[::]", "[::1]", "[2001:db8::a]",
+                           "[1:2:3:4:5:6:7:8]", "[::ffff:192.0.2.1]", "[1:2:3:4:5:6:192.0.2.1]"}) {
+    host.set_text(text);
+    CHECK(host.valid() && HostInput::valid_server(text));
+  }
+  for (const auto* text : {"", " bad", "a..b", ".a", "a.", "a/b", "name:90", "127.1", "999.0.0.1", "::1", "[]", "[:::]",
+                           "[1:2:3]", "[1:2:3:4:5:6:7:8::]", "[1::2::3]", "[::12345]", "[::xyz]", "[::1:]",
+                           "[::ffff:300.0.0.1]", "[1.2.3.4::]", "[1:2:3:4:5:6:7:8:9]"}) {
+    host.set_text(text);
+    CHECK(!host.valid());
+  }
+  const std::string label(63, 'a');
+  const auto longest = label + "." + label + "." + label + "." + std::string(61, 'b');
+  host.set_text(longest);
+  CHECK(host.valid() && HostInput::valid_server(longest + ":65535"));
+  host.set_text(longest + "c");
+  CHECK(!host.valid() && !HostInput::valid_server(longest + "c:1"));
+  CHECK(!HostInput::valid_server(label + "b.local:80") && !HostInput::valid_server("a." + label + "b"));
+  CHECK(!HostInput::valid_server("a.-bad") && !HostInput::valid_server("bad-.local"));
+  CHECK(HostInput::valid_server("test.local:2947") && HostInput::valid_server("[::1]:2947"));
+  for (const auto* text : {"test:", ":12", "test:0", "test:65536", "test:2e3", "test:1:2", "[::1]:-1", "name@test:80"})
+    CHECK(!HostInput::valid_server(text));
+  for (const auto* text : {"", "localhost", "[::1]", "1.2.3", "0.0.0.0.", "1..2.3", "1.2.3.04", "1.2.3.256", "1.2.3.4:9"}) {
+    address.set_text(text);
+    CHECK(!address.valid());
+  }
+  for (const auto* text : {"", "-1", "+1", "0", "65536", "2e3", "80 "}) {
+    port.set_text(text);
+    CHECK(!port.value());
+  }
+  port.set_text("65535");
+  CHECK(port.value() == 65535);
+  port.set_text("1");
+  CHECK(port.value() == 1);
+
+  int changes = 0;
+  address.on_change = [&](std::string_view) { ++changes; };
+  address.set_text("0.0.0.0");
+  CHECK(address.valid() && changes == 0);
+  form.set_validator(address, [&] { return Label(address.valid() ? "" : "Check address"); });
+  host.set_text("");
+  screen.tap(host);
+  CHECK(screen.ui.text_request()->kind == InputKind::host);
+  // Switch to digits and enter a bracketed IPv6 loopback address entirely by touch.
+  const auto key = [&](float x, int row) { screen.tap({x, keyboard.bounds().y + 31 + 54 * static_cast<float>(row)}); };
+  key(30, 3);
+  key(134, 2);
+  key(212, 2);
+  key(212, 2);
+  key(24, 0);
+  key(173, 2);
+  CHECK(host.text() == "[::1]" && host.valid());
+  key(365, 3);
+  CHECK(screen.ui.focused() == &address && screen.ui.text_request()->kind == InputKind::ipv4);
+  screen.ui.key(Key::select_all);
+  key(50, 2);
+  key(350, 3);
+  CHECK(address.text() == "1." && changes == 2 && !form.validate() && screen.ui.focused() == &address);
+  screen.ui.text("2.3.4");
+  CHECK(address.text() == "1.2.3.4" && form.validate());
+  screen.ui.key(Key::select_all);
+  screen.ui.text("255.255.255.255");
+  CHECK(address.valid() && address.text() == "255.255.255.255");
+  screen.ui.key(Key::enter);
+  screen.wait(16ms);
+  CHECK(screen.ui.focused() == &port && screen.ui.text_request()->kind == InputKind::digits);
+  key(350, 3);
+  CHECK(port.text() == "10");
+}
+
 void arabic_input() {
   Screen screen;
   screen.ui.set_language(Language::ar);
@@ -874,6 +951,7 @@ int main() {
   menus();
   dropdowns();
   text_inputs();
+  network_inputs();
   arabic_input();
   number_inputs();
   stacks();

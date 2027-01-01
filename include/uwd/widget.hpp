@@ -49,7 +49,7 @@ struct Gesture {
   std::string_view text{}; // UTF-8, valid during the call.
 };
 
-enum class InputKind : std::uint8_t { text, number, password };
+enum class InputKind : std::uint8_t { text, number, password, host, ipv4, digits };
 
 // What a text field tells the on-screen keyboard and the platform.
 struct TextRequest {
