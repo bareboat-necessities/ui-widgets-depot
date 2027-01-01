@@ -182,7 +182,9 @@ form.set_validator(port, [&] { return uwd::Label(port.value() ? "" : "Enter a po
 ```
 
 `HostInput` accepts local names (including underscores), dotted IPv4 and
-bracketed IPv6 such as `[::1]`. Its symbol keys include brackets and a colon.
+bracketed IPv6 such as `[::1]`. Names allow up to 63 ASCII characters per
+label and 253 in total, with no trailing dot or hyphen at either end of a
+label. The symbol keys include brackets and a colon.
 `HostInput::valid_server()` checks the same syntax with an optional port.
 For a field limited to four decimal octets, use `IPv4Input` and its digit
 and dot keypad. `PortInput::value()` returns an optional 16-bit port. These

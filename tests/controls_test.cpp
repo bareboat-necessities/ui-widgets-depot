@@ -352,6 +352,14 @@ void network_inputs() {
     host.set_text(text);
     CHECK(!host.valid());
   }
+  const std::string label(63, 'a');
+  const auto longest = label + "." + label + "." + label + "." + std::string(61, 'b');
+  host.set_text(longest);
+  CHECK(host.valid() && HostInput::valid_server(longest + ":65535"));
+  host.set_text(longest + "c");
+  CHECK(!host.valid() && !HostInput::valid_server(longest + "c:1"));
+  CHECK(!HostInput::valid_server(label + "b.local:80") && !HostInput::valid_server("a." + label + "b"));
+  CHECK(!HostInput::valid_server("a.-bad") && !HostInput::valid_server("bad-.local"));
   CHECK(HostInput::valid_server("test.local:2947") && HostInput::valid_server("[::1]:2947"));
   for (const auto* text : {"test:", ":12", "test:0", "test:65536", "test:2e3", "test:1:2", "[::1]:-1", "name@test:80"})
     CHECK(!HostInput::valid_server(text));

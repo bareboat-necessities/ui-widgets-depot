@@ -48,7 +48,9 @@ int groups(std::string_view text, bool allow_ipv4) {
 }
 
 bool host(std::string_view text) {
-  if (text.empty() || text.size() > 256) return false;
+  // Each label has a length byte and the wire name ends in a root byte.
+  // Without a trailing dot the maximum presentation length is 253 bytes.
+  if (text.empty() || text.size() > 253) return false;
   if (text.starts_with('[') && text.ends_with(']')) {
     text = text.substr(1, text.size() - 2);
     const auto split = text.find("::");
@@ -58,8 +60,14 @@ bool host(std::string_view text) {
     return left >= 0 && right >= 0 && left + right < 8;
   }
   if (text.find_first_not_of("0123456789.") == text.npos) return ipv4(text);
-  return !text.starts_with('.') && !text.ends_with('.') && text.find("..") == text.npos &&
-         text.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") == text.npos;
+  if (text.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_") != text.npos) return false;
+  for (;;) {
+    const auto dot = text.find('.');
+    const auto label = text.substr(0, dot);
+    if (label.empty() || label.size() > 63 || label.front() == '-' || label.back() == '-') return false;
+    if (dot == text.npos) return true;
+    text.remove_prefix(dot + 1);
+  }
 }
 
 } // namespace
