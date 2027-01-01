@@ -15,6 +15,7 @@ if(UWD_SANITIZE)
 endif()
 
 uwd_test(core uwd::core)
+uwd_test(numeric uwd::core)
 uwd_test(ui uwd::core)
 uwd_test(controls uwd::core)
 uwd_test(chart uwd::core)

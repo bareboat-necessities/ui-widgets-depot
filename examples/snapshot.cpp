@@ -98,7 +98,14 @@ int main(int argc, char** argv) {
   ui.set_language(language);
   const auto now = uwd::ReadingClock::now();
   Demo demo(ui, now, Demo::WallTime(std::chrono::sys_days(std::chrono::year(2026) / 6 / 24) + std::chrono::hours(10)));
-  static constexpr std::array names{"wind", "vessel", "motion", "weather", "water", "controls"};
+  auto& data = demo.pages().add<uwd::Grid>();
+  data.add<uwd::NumericDisplay>("SOG", "kn").set_value(6.4);
+  data.add<uwd::BearingDisplay>("COG", "°T").set_value(38);
+  data.add<uwd::NumericDisplay>("DEPTH", "m").set_value(8.2);
+  data.add<uwd::NumericDisplay>("APP WIND", "kn").set_value(12.6);
+  data.add<uwd::BearingDisplay>("HEADING", "°T").set_reading({42, now, uwd::DataQuality::estimated});
+  data.add<uwd::NumericDisplay>("STW", "kn");
+  static constexpr std::array names{"wind", "vessel", "motion", "weather", "water", "controls", "numeric"};
   for (std::size_t page = 0; page < names.size(); ++page) {
     demo.pages().set_page(page, false);
     ui.update(uwd::ReadingClock::now());
