@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Random input for random trees, whose callbacks add, move and destroy
 // widgets. The sanitizers and assertions find what goes wrong.
 //

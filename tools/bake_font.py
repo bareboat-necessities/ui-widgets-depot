@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Mikhail Grushinskiy
+
 """Bake two weights of several fonts into a signed distance field atlas.
 
     python3 -m pip install fonttools pillow numpy scipy

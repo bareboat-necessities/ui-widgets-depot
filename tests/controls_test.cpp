@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Buttons, choices, menus, inputs, tabs, forms and the layouts around them.
 
 #include "test.hpp"

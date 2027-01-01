@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "controls_demo.hpp"
 
 #include <string>

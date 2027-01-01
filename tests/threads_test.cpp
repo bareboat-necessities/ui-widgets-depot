@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // One thread owns a widget tree, but several trees may live on threads of their
 // own. They share the font, themes and the counter of frames.
 

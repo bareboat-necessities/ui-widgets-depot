@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Generated from shaders/ by tools/compile_shaders.py. Do not edit.
 
 constexpr std::uint32_t widget_vert[]{

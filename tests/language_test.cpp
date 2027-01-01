@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Translations, the characters they need, joined Arabic letters and the order of mixed text.
 
 #include "text/shaping.hpp"

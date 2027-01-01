@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #pragma once
 
 // Buttons, menus, inputs, choices, tabs, forms and the layouts they use.

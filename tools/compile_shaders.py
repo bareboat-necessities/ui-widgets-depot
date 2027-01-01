@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Mikhail Grushinskiy
+
 """Compiles shaders/ to src/vulkan/shaders.inc, which is committed so that builds need no shader compiler.
 
 Needs glslangValidator and, for smaller code, spirv-opt.
@@ -10,7 +12,7 @@ import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-output = ["// Generated from shaders/ by tools/compile_shaders.py. Do not edit.\n"]
+output = ["// Copyright (c) 2026 Mikhail Grushinskiy\n\n// Generated from shaders/ by tools/compile_shaders.py. Do not edit.\n"]
 with tempfile.TemporaryDirectory() as directory:
     for name in ("widget.vert", "widget.frag"):
         binary = pathlib.Path(directory, name + ".spv")

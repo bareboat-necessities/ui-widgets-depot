@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/time_series_chart.hpp"
 
 #include <algorithm>

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/sdl2_input.hpp"
 
 #include <algorithm>

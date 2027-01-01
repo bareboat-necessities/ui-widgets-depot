@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // History, forecasts, clocks and touch inspection of the time-series chart.
 
 #include "test.hpp"

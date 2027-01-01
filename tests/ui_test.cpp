@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Scheduling, touch handling, layout and allocations.
 
 #include "test.hpp"
