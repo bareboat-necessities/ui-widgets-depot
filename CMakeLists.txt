@@ -76,6 +76,7 @@ uwd_library(core
   src/instruments/environment_gauges.cpp
   src/instruments/ins_gauges.cpp
   src/instruments/marine_gauges.cpp
+  src/instruments/numeric_display.cpp
   src/instruments/time_series_chart.cpp
   src/instruments/wind_instrument.cpp)
 set(uwd_libraries uwd_core)

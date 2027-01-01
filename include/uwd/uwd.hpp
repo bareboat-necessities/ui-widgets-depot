@@ -5,5 +5,6 @@
 #include "uwd/environment_gauges.hpp"
 #include "uwd/ins_gauges.hpp"
 #include "uwd/layout.hpp"
+#include "uwd/numeric_display.hpp"
 #include "uwd/ui.hpp"
 #include "uwd/wind_instrument.hpp"

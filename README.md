@@ -7,6 +7,30 @@ Touch-friendly marine instruments and controls in C++20 for applications that dr
 | ![Wind page](docs/wind-dusk.png) | ![Vessel page](docs/vessel-dusk.png) |
 | ![Water page in the day theme](docs/water-day.png) | ![Motion page in the night theme](docs/motion-night.png) |
 
+## Numeric instruments
+
+`uwd::NumericDisplay` is the base widget for a single measurement. Supply values
+in display units. The title, unit and value fit the available bounds. The
+widget keeps zero distinct from missing data and marks estimated, stale and
+invalid readings. `BearingDisplay` specializes just the number format for
+courses and headings, rounding 359.6° to 000°.
+
+```cpp
+auto& speed = ui.add<uwd::NumericDisplay>("SOG", "kn", 1);
+speed.set_bounds({8, 8, 180, 100});
+speed.set_stale_timeout(std::chrono::seconds(5));
+speed.set_value(6.4);
+auto& heading = ui.add<uwd::BearingDisplay>("HDG", "°T");
+heading.set_bounds({196, 8, 180, 100});
+heading.set_reading({38, uwd::ReadingClock::now(), uwd::DataQuality::estimated});
+```
+
+Use `set_reading` for timestamped samples and `set_value(std::nullopt)`
+on loss. Override `format_value` for another numeric convention. Run
+`build/snapshot snapshots 810 360 dusk` to reproduce this example.
+
+![Dusk numeric readouts with an estimated heading and missing water speed](docs/numeric-dusk.png)
+
 ## Build
 
 You need CMake 3.22, a C++20 compiler, and the Vulkan and SDL2 development files. On Debian, Ubuntu and Raspberry Pi OS:
