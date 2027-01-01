@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // SDL2 events in window coordinates against a Ui that covers part of the window.
 
 #define SDL_MAIN_HANDLED

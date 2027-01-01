@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #version 450
 
 // Expands one Primitive into a quad that hugs its shape. See draw_list.hpp.

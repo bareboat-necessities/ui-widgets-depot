@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Every text the instruments show, in the order of Language. {0}, {1} and {2} stand for values.
 // Data quality
 {Message::estimated_short, {

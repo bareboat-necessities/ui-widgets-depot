@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
+
 # Builds and runs the tests with one sanitizer. CI runs this for each of them.
 #
 #   tools/sanitize.sh address     Out of bounds, use after free, return or scope, leaks, bad iterators.

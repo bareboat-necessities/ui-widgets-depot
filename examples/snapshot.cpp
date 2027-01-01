@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Renders the demo pages to PNG files without a window or GPU.
 
 #include "demo.hpp"

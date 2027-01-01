@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/wind_instrument.hpp"
 
 namespace uwd {

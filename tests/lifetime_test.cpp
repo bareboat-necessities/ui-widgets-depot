@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Ownership, removal and borrowed memory. The checks are only half of it:
 // tools/sanitize.sh finds any access that these cases make to memory that is
 // gone, never written or never freed.

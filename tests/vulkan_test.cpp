@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Draws the demo offscreen with Vulkan and compares it with the software
 // renderer. Validation messages fail the test when the layer is installed.
 

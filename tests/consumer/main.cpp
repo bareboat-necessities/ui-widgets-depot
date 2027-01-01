@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #define SDL_MAIN_HANDLED
 #include <uwd/sdl2_input.hpp>
 #include <uwd/uwd.hpp>

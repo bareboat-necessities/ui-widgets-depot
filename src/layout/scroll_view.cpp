@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/layout/scroll_view.hpp"
 
 #include <algorithm>

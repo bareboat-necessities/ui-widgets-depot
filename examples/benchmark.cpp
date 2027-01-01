@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // CPU time to record each demo page, and the heap its widgets use. Run it on
 // the target board. It does not include the GPU's work.
 

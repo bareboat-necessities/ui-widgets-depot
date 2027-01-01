@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // The software renderer against shapes with known coverage, and every instrument without data.
 
 #include "test.hpp"

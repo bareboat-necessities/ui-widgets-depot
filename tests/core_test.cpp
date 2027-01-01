@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // Numbers, text, fonts, readings and units.
 
 #include "test.hpp"

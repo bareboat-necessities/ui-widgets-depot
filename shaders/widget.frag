@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #version 450
 
 // Coverage from signed distances in framebuffer pixels. The software renderer

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #pragma once
 
 // Every instrument, control and layout, and the widget tree. Renderers and input adapters have their own headers.

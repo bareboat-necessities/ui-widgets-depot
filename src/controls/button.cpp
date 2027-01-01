@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/controls/button.hpp"
 
 #include "controls/style.hpp"

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
+
 # Installs the showcase on the connected device, touches it, and sends it to the
 # background and back. Fails when the app stops. Leaves pictures behind.
 set -euo pipefail

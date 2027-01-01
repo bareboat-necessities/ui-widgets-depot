@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/environment_gauges.hpp"
 
 #include <algorithm>

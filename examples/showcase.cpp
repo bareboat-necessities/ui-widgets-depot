@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 // The demo pages in an SDL2 window drawn with Vulkan. It draws only when the
 // widgets change. Everything Vulkan here stands in for the host application.
 //

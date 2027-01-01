@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
+
 #include "uwd/circular_gauge.hpp"
 
 #include <algorithm>
