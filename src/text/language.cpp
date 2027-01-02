@@ -19,7 +19,8 @@ struct Row {
   std::array<std::string_view, language_count> texts;
 };
 constexpr Row rows[]{
-#include "messages.inc"
+#include "messages_basic.inc"
+#include "messages_marine.inc"
 };
 
 constexpr bool complete() {
@@ -29,9 +30,9 @@ constexpr bool complete() {
     for (const auto text : row.texts)
       if (text.empty()) return false;
   }
-  return index == static_cast<std::size_t>(Message::december) + 1;
+  return index == message_count;
 }
-static_assert(complete(), "messages.inc needs every message in the order of Message, in every language");
+static_assert(complete(), "messages_basic.inc and then messages_marine.inc need every message in the order of Message, in every language");
 
 } // namespace
 

@@ -16,8 +16,6 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr auto message_count = static_cast<std::size_t>(Message::december) + 1;
-
 template<class Visit>
 void each_language(Visit visit) {
   for (std::size_t i = 0; i < language_count; ++i) visit(static_cast<Language>(i));

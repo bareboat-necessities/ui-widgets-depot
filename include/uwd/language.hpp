@@ -26,40 +26,27 @@ std::string_view language_code(Language language);
 std::optional<Language> find_language(std::string_view locale);
 constexpr bool right_to_left(Language language) { return language == Language::ar || language == Language::fa; }
 
-// The texts that the instruments show. src/text/messages.inc has the translations.
+// The texts that the instruments show. Their translations are in src/text, in messages_basic.inc and
+// messages_marine.inc.
 enum class Message : std::uint8_t {
+  // Basic, in messages_basic.inc
+
   // Data quality
   estimated_short,
   stale,
   invalid,
+  confidence,
   // A value beyond the scale
   limit,
   low,
   high,
-  // Weather and water
+  // Weather
   air_temperature,
   air_pressure,
   relative_humidity,
   wind_speed,
   illuminance,
   solar_radiation,
-  depth,
-  sea_temperature,
-  tide_elevation,
-  current_speed,
-  current_set,
-  history_of,
-  forecast_of,
-  below_transducer,
-  below_keel,
-  below_waterline,
-  reference_unspecified,
-  tide_datum,
-  // Current
-  current,
-  set_true,
-  set_magnetic,
-  current_readout,
   // Moon and sun
   moon_phase,
   new_moon,
@@ -78,7 +65,7 @@ enum class Message : std::uint8_t {
   polar_night,
   local_time,
   sun_readout,
-  // Heading
+  // Directions
   compass,
   true_north,
   magnetic_north,
@@ -86,6 +73,66 @@ enum class Message : std::uint8_t {
   east,
   south,
   west,
+  direction_status,
+  // Time and power
+  clock,
+  electrical,
+  inverter,
+  ac_load,
+  dc_load,
+  battery,
+  solar_power,
+  // Charts
+  history_of,
+  forecast_of,
+  now,
+  no_data,
+  measured,
+  estimated,
+  forecast,
+  forecast_interpolated,
+  no_forecast,
+  measured_and_forecast,
+  forecast_expired,
+  forecast_not_yet_valid,
+  // Dates. {0} is the month and {1} the day.
+  month_and_day,
+  january,
+  february,
+  march,
+  april,
+  may,
+  june,
+  july,
+  august,
+  september,
+  october,
+  november,
+  december,
+
+  // Marine, in messages_marine.inc
+
+  // Water
+  depth,
+  sea_temperature,
+  below_transducer,
+  below_keel,
+  below_waterline,
+  reference_unspecified,
+  // Tide and current
+  tide_elevation,
+  tide_datum,
+  high_tide,
+  low_tide,
+  current,
+  current_speed,
+  current_set,
+  set_true,
+  set_magnetic,
+  current_readout,
+  current_maximum,
+  current_minimum,
+  slack_water,
   // The boat
   port,
   starboard,
@@ -103,18 +150,10 @@ enum class Message : std::uint8_t {
   rpm,
   oil_pressure,
   engine_temperature,
-  clock,
-  electrical,
   shore_power,
-  inverter,
-  ac_load,
-  dc_load,
-  battery,
-  solar_power,
   power_readout,
   // Wind
   apparent_wind,
-  direction_status,
   // Motion
   artificial_horizon,
   attitude,
@@ -131,7 +170,6 @@ enum class Message : std::uint8_t {
   steady,
   // Waves
   wave_direction,
-  confidence,
   relative_bearing,
   from_bow,
   from_starboard_bow,
@@ -141,37 +179,8 @@ enum class Message : std::uint8_t {
   from_port_quarter,
   from_port_beam,
   from_port_bow,
-  // Charts
-  now,
-  no_data,
-  measured,
-  estimated,
-  forecast,
-  forecast_interpolated,
-  no_forecast,
-  measured_and_forecast,
-  forecast_expired,
-  forecast_not_yet_valid,
-  high_tide,
-  low_tide,
-  current_maximum,
-  current_minimum,
-  slack_water,
-  // Dates. {0} is the month and {1} the day.
-  month_and_day,
-  january,
-  february,
-  march,
-  april,
-  may,
-  june,
-  july,
-  august,
-  september,
-  october,
-  november,
-  december,
 };
+inline constexpr std::size_t message_count = static_cast<std::size_t>(Message::from_port_bow) + 1;
 
 std::string_view translate(Message message, Language language);
 // Puts values in the places marked {0}, {1} and so on.

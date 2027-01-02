@@ -11,7 +11,7 @@
 Each character comes from the first font that has it, except that Greek starts at
 the second, because Montserrat has only a few Greek letters for use as symbols.
 The library needs neither Python nor the font files. Run this after a translation
-in src/text/messages.inc uses a new Chinese, Japanese or Korean character, or to
+in src/text/messages_*.inc uses a new Chinese, Japanese or Korean character, or to
 change the faces, their size or the character set. --text adds the characters of
 a file, such as one with the application's own Chinese texts.
 """
@@ -33,7 +33,8 @@ WIDTH = 1024
 
 JAPANESE, KOREAN, CHINESE = 0, 1, 2  # Faces of a Noto Sans CJK collection.
 DIGITS = ["0123456789", "٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹"]
-MESSAGES = pathlib.Path(__file__).resolve().parent.parent / "src" / "text" / "messages.inc"
+TEXTS = pathlib.Path(__file__).resolve().parent.parent / "src" / "text"
+MESSAGES = [TEXTS / "messages_basic.inc", TEXTS / "messages_marine.inc"]
 
 
 def span(first, last):
@@ -59,7 +60,8 @@ def joins(character):
 def messages():
     """The characters of each language in the catalogue that are drawn as they are."""
     texts = {}
-    for text, language in re.findall(r'^  "(.*)", // (\w+)$', MESSAGES.read_text(encoding="utf-8"), re.MULTILINE):
+    catalogue = "".join(path.read_text(encoding="utf-8") for path in MESSAGES)
+    for text, language in re.findall(r'^  "(.*)", // (\w+)$', catalogue, re.MULTILINE):
         texts.setdefault(language, set()).update(text)
     return {language: {c for c in used if not joins(c) and c != "\u200c"} for language, used in texts.items()}
 
